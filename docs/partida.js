@@ -8,6 +8,7 @@
 import * as R from './regras.js';
 import { pensar } from './robo.js';
 import { VERSOES } from './casos.js';
+import { confiavel } from './rede.js';
 
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const TAMANHO_CODIGO = 5;
@@ -444,7 +445,7 @@ export class Partida {
   }
 
   async receber(m) {
-    if (!m || ![1, 2].includes(m.v) || (!this.eu && !this.tv)) return;
+    if (!m || ![1, 2].includes(m.v) || (!this.eu && !this.tv) || !confiavel(m)) return;
     if (m.t === 'mesa') return this.receberMesa(m);
     if (m.t === 'tv') {
       // Uma TV que pode comandar abre ela mesma a sala; as outras esperam um celular.

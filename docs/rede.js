@@ -100,6 +100,20 @@ export class CanalSupabase {
   }
 }
 
+// ------------------------------------------------------------------ conferência
+
+/**
+ * O canal é aberto a quem souber o código da sala, e o que chega vira tela. Então
+ * nenhum texto pode trazer sinais de HTML. Só os nomes das pessoas podem ter
+ * qualquer letra, e a tela sempre os escapa.
+ */
+export function confiavel(x, campo) {
+  if (typeof x === 'string') return campo === 'nome' ? x.length <= 40 : !/[<>"'`&]/.test(x);
+  if (x === null || typeof x !== 'object') return true;
+  if (Array.isArray(x)) return x.every((y) => confiavel(y));
+  return Object.keys(x).every((k) => confiavel(k) && confiavel(x[k], k));
+}
+
 // --------------------------------------------------------------------- cofre
 
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -136,11 +150,12 @@ export async function criarCofre(jwk) {
       const c = await s.encrypt({ name: 'AES-GCM', iv }, await chave(pk), new TextEncoder().encode(JSON.stringify(dados)));
       return `${b64(iv)}.${b64(c)}`;
     },
-    /** null se não for para mim ou se alguém mexeu na mensagem. */
+    /** null se não for para mim, se alguém mexeu na mensagem ou se ela não for confiável. */
     async abrir(pk, texto) {
       try {
         const [iv, c] = texto.split('.').map(deB64);
-        return JSON.parse(new TextDecoder().decode(await s.decrypt({ name: 'AES-GCM', iv }, await chave(pk), c)));
+        const dados = JSON.parse(new TextDecoder().decode(await s.decrypt({ name: 'AES-GCM', iv }, await chave(pk), c)));
+        return confiavel(dados) ? dados : null;
       } catch { return null; }
     },
   };

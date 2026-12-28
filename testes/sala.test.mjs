@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Partida } from '../docs/partida.js';
-import { CanalSupabase, criarCofre } from '../docs/rede.js';
+import { CanalSupabase, confiavel, criarCofre } from '../docs/rede.js';
 import * as R from '../docs/regras.js';
 import { pensar } from '../docs/robo.js';
 
@@ -460,4 +460,35 @@ test('placar da noite: conta uma vez por partida, passa para a TV, encerra e rec
   await ate(() => tv.mesa.partida === 3 && b.mesa.partida === 3, 'outra noite');
   assert.deepEqual(b.mesa.noite, { partidas: 0, pontos: {}, fim: false });
   for (const p of [a, b, tv]) p.encerrar();
+});
+
+test('sala: mensagem com HTML é descartada, venha aberta ou cifrada', async () => {
+  const rede = novaRede(), [a, b] = await mesaPronta(rede, 2), mau = '"><img src=x onerror=alert(1)>';
+  const estranho = await criarCofre(), antes = a.mesa.jogadores.length;
+  // Um estranho com o código tenta entrar com um id que vira HTML, e nada muda.
+  await a.receber({ v: 2, t: 'ficha', de: mau, nome: 'X', pk: estranho.pk, ver: 2 });
+  assert.equal(a.mesa.jogadores.length, antes);
+  assert.ok(!(mau in a.sinais));
+  // Finge ser quem comanda e manda um placar, uma rodada ou uma chave com HTML.
+  const falsa = (x) => ({ ...JSON.parse(JSON.stringify(b.mesa)), v: 2, t: 'mesa', de: a.eu.id, epoca: b.mesa.epoca + 1, seq: b.mesa.seq + 1, ...x });
+  const mesa = b.mesa;
+  for (const x of [{ noite: { partidas: 1, pontos: { [b.eu.id]: mau } } }, { noite: { partidas: 1, pontos: { [mau]: 3 } } }, { pub: { rodada: [mau] } }, { caso: { a: [{ b: mau }] } }]) {
+    await b.receber(falsa(x));
+    assert.equal(b.mesa, mesa, JSON.stringify(x));
+  }
+  // Cifrada para o destinatário certo, também não passa.
+  const outro = await criarCofre();
+  assert.equal(await outro.abrir(estranho.pk, await estranho.fechar(outro.pk, { mao: [mau] })), null);
+  assert.deepEqual(await outro.abrir(estranho.pk, await estranho.fechar(outro.pk, { mao: ['zeca'] })), { mao: ['zeca'] });
+  for (const p of [a, b]) p.encerrar();
+});
+
+test('sala: nome com sinais continua valendo', async () => {
+  const rede = novaRede(), a = aparelho(rede), b = aparelho(rede);
+  await a.criar("Joana D'Arc");
+  await b.entrar('Zé & <Bia>', a.codigo);
+  await ate(() => b.tela === 'sala' && a.mesa.jogadores.length === 2, 'entrou');
+  assert.deepEqual(b.mesa.jogadores.map((j) => j.nome), ["Joana D'Arc", 'Zé & <Bia>']);
+  assert.ok(!confiavel({ nome: 'x'.repeat(41) }) && !confiavel({ nome: ['<b>'] }));
+  for (const p of [a, b]) p.encerrar();
 });
