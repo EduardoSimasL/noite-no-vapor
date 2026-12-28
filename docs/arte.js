@@ -87,13 +87,14 @@ const PESSOAS = {
 
 // ----------------------------------------------------------------- objetos
 
+// Os códigos vêm da primeira versão das cartas; mudar quebraria partidas em andamento.
 const OBJETOS = {
   serrote: `<path d="M8 66L70 30l8 14-58 34z" fill="#dfe6ee" ${tr}/><path d="M20 78l4 5 2-8 5 4 2-8 5 4 2-8 5 4 2-8 5 4 2-8 5 4 2-8 5 4 2-8" fill="none" ${tr}/><path d="M66 26q14-12 24-2t0 24q-10 6-16-4z" fill="#c4702c" ${tr}/><ellipse cx="80" cy="35" rx="6" ry="4.5" transform="rotate(-30 80 35)" fill="#f7e6c4" ${tr}/>`,
-  rede: `<path d="M50 14L14 40q2 40 36 46 34-6 36-46z" fill="#2b9db0" fill-opacity=".35"/><path d="M26 32q6 34 24 54M74 32q-6 34-24 54M50 14v72M17 52q33 14 66 0M26 70q24 8 48 0M14 40q36 12 72 0" fill="none" stroke="#dff6f8" stroke-width="2.2"/><path d="M50 14L14 40q2 40 36 46 34-6 36-46z" fill="none" ${tr}/><path d="M50 14L14 40M50 14l36 26" stroke="#c4702c" stroke-width="6" stroke-linecap="round"/><g fill="#ff7a3c" ${fino}><circle cx="14" cy="42" r="5"/><circle cx="86" cy="42" r="5"/><circle cx="30" cy="76" r="5"/><circle cx="70" cy="76" r="5"/></g><path d="M42 60q9-9 17 0l6-4v10l-6-4q-8 8-17-2z" fill="#ffd24a" ${fino}/>`,
-  carrinho: `<path d="M22 14v54h50" fill="none" stroke="${T}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 14v54h50" fill="none" stroke="#e4503a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14h12" stroke="${T}" stroke-width="8" stroke-linecap="round"/><rect x="32" y="26" width="42" height="36" rx="2" fill="#c98a45" ${tr}/><path d="M32 38h42M32 50h42M53 26v36" fill="none" ${fino}/><circle cx="30" cy="78" r="10" fill="#3b3350" ${tr}/><circle cx="30" cy="78" r="3" fill="#ffd24a"/><circle cx="70" cy="78" r="10" fill="#3b3350" ${tr}/><circle cx="70" cy="78" r="3" fill="#ffd24a"/>`,
-  farinha: `<path d="M26 34q-12 22-6 44 4 10 30 10t30-10q6-22-6-44z" fill="#f2e2bd" ${tr}/><path d="M28 34q-8-14 2-18 8 4 12-2 8 6 16 0 6 6 12 2 10 4 2 18-22 6-44 0z" fill="#f2e2bd" ${tr}/><path d="M28 34q22 7 44 0" fill="none" stroke="#e4503a" stroke-width="5" stroke-linecap="round"/><path d="M50 78V52M50 60q-9 0-10-9 10 0 10 9zM50 60q9 0 10-9-10 0-10 9zM50 72q-9 0-10-9 10 0 10 9zM50 72q9 0 10-9-10 0-10 9z" fill="#d99a2b" ${fino}/>`,
-  guardachuva: `<path d="M50 16V76q0 12 10 12t10-10" fill="none" stroke="${T}" stroke-width="9" stroke-linecap="round"/><path d="M50 16V76q0 12 10 12t10-10" fill="none" stroke="#c4702c" stroke-width="4" stroke-linecap="round"/><path d="M8 52q4-38 42-38t42 38q-7-7-14 0-7-7-14 0-7-7-14 0-7-7-14 0-7-7-14 0-7-7-14 0z" fill="#7d5cc6" ${tr}/><path d="M36 52q2-30 14-38 12 8 14 38-7-7-14 0-7-7-14 0z" fill="#b79cf2" ${tr}/><circle cx="50" cy="12" r="3" fill="#ffd24a" ${fino}/>`,
-  cobertor: `<rect x="12" y="58" width="76" height="24" rx="11" fill="#e4503a" ${tr}/><rect x="16" y="38" width="70" height="24" rx="11" fill="#ffb52e" ${tr}/><rect x="12" y="18" width="74" height="24" rx="11" fill="#2b9db0" ${tr}/><path d="M34 18v24M44 18v24M62 38v24M72 38v24M30 58v24M40 58v24" stroke="#fffaf0" stroke-width="4"/><path d="M86 24q8 4 0 12M88 64q7 5 0 12M16 44q-8 5 0 12" fill="none" ${tr}/>`,
+  rede: `<g fill="none" stroke-linecap="round"><g stroke="${T}" stroke-width="13"><ellipse cx="46" cy="56" rx="32" ry="24"/><ellipse cx="46" cy="50" rx="25" ry="17"/><path d="M70 66q18 4 20 20"/></g><g stroke="#d9a860" stroke-width="8"><ellipse cx="46" cy="56" rx="32" ry="24"/><ellipse cx="46" cy="50" rx="25" ry="17"/><path d="M70 66q18 4 20 20"/></g><path d="M17 50l5 6M22 70l7 3M40 78l6 4M62 75l6-4M75 60l5-5M30 34l5-5M55 30l7 2M84 74l6-2" stroke="#8d5f2b" stroke-width="2.4"/></g><path d="M38 28h17v14H38z" fill="#e4503a" ${tr}/>`,
+  carrinho: `<g transform="rotate(42 50 50)"><rect x="45" y="-6" width="10" height="68" rx="4" fill="#c98a45" ${tr}/><rect x="36" y="-9" width="28" height="9" rx="4" fill="#7a4a2c" ${tr}/><path d="M45 52q-13 8-12 24 1 26 17 30 16-4 17-30 1-16-12-24z" fill="#e4503a" ${tr}/><path d="M34 74h32M34 84h32" stroke="#fffaf0" stroke-width="5"/><path d="M50 56v44" fill="none" ${fino}/></g>`,
+  farinha: `<path d="M40 10h20v12H40z" fill="#c98a45" ${tr}/><path d="M38 22h24v14q18 8 18 28v18q0 10-10 10H30q-10 0-10-10V64q0-20 18-28z" fill="#5fbf7a" ${tr}/><path d="M22 60q14-6 28 0t28 0v22q0 8-8 8H30q-8 0-8-8z" fill="#2f8f55"/><rect x="29" y="50" width="42" height="33" rx="3" fill="#fff8e6" ${tr}/><path d="M50 54q-11 0-11 10 0 5 4 7v5h14v-5q4-2 4-7 0-10-11-10z" fill="${T}"/><circle cx="45.500" cy="64" r="2.800" fill="#fff8e6"/><circle cx="54.500" cy="64" r="2.800" fill="#fff8e6"/>`,
+  guardachuva: `<path d="M30 30q0-24 20-24t20 24" fill="none" ${tr} stroke-width="4"/><path d="M36 24h28l6 12H30z" fill="#d9473a" ${tr}/><path d="M32 36h36q10 18 0 40H32q-10-22 0-40z" fill="#fff3c0" ${tr}/><path d="M50 44q13 14 7 24-7 7-14 0-6-10 7-24z" fill="#ff9a3c" ${fino}/><path d="M50 57q5 6 2 11h-4q-3-5 2-11z" fill="#ffe27a"/><path d="M26 76h48l5 16H21z" fill="#d9473a" ${tr}/><path d="M38 36q-7 20 0 40M62 36q7 20 0 40" fill="none" ${fino}/>`,
+  cobertor: `<g transform="rotate(-38 50 50)"><path d="M34 40h58q12 2 14 12-20 12-50 9H34z" fill="#e6edf3" ${tr}/><path d="M42 47h50" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="-8" y="39" width="42" height="21" rx="8" fill="#a65c2a" ${tr}/><rect x="30" y="36" width="8" height="28" rx="3" fill="#ffd24a" ${tr}/><circle cx="4" cy="49.500" r="2.800" fill="#ffd24a"/><circle cx="19" cy="49.500" r="2.800" fill="#ffd24a"/></g>`,
 };
 
 // ----------------------------------------------------------------- cômodos
@@ -149,6 +150,14 @@ const COMODOS = {
     <path d="M12 0q-6-14 4-20h16q10 6 4 20z" fill="#f2e2bd"/><path d="M17-20q-3-6 2-8h10q5 2 2 8z" fill="#f2e2bd"/><path d="M42 0v-14h28V0z" fill="#2b9db0"/><path d="M42-14q0-9 14-9t14 9z" fill="#3ec1d3"/><rect x="53" y="-15" width="6" height="7" fill="#ffd24a"/></g>` },
 };
 
+/** A vítima. Não é carta nem jogador. */
+export const CORONEL = `<svg viewBox="6 0 88 104" aria-hidden="true">${ombros('#f3ead6')}<path d="M37 73l13 26 13-26z" fill="#fffaf0" ${tr}/><path d="M50 79l-11-6v13zM50 79l11-6v13z" fill="#8e1f1c" ${tr}/>${cabeca('#e3a57f', 19, 21, 49)}
+  <path d="M31 46q-4 10 1 18M69 46q4 10-1 18" stroke="#e9e6ee" stroke-width="6" stroke-linecap="round" fill="none"/>${olhos(47, 8)}${sobrancelhas(40, 9, -2, '#e9e6ee')}${nariz(49)}
+  <path d="M50 58q-7-3-11 2-5 4-10-1 3 10 13 8 5 0 8-4 3 4 8 4 10 2 13-8-5 5-10 1-4-5-11-2z" fill="#f4f1f7" ${tr}/>
+  <circle cx="58" cy="47" r="7" fill="#dff6f8" fill-opacity=".35" stroke="#e59a1f" stroke-width="2.600"/><path d="M64 51q6 12 0 24" fill="none" stroke="#e59a1f" stroke-width="1.700"/>
+  <path d="M32 29q0-21 18-21t18 21z" fill="#fff8e6" ${tr}/><path d="M31 23h38l1 8H30z" fill="#3b3350" ${tr}/><path d="M16 34q5-5 34-5t34 5q-8 5-34 5t-34-5z" fill="#fff8e6" ${tr}/>
+  <circle cx="75" cy="89" r="5.500" fill="#ffd24a" ${tr}/><path d="M72 76h6v8h-6z" fill="#e4503a" ${fino}/></svg>`;
+
 // ------------------------------------------------------------------- cartas
 
 export const retrato = (id, fundo = true) => {
@@ -166,7 +175,7 @@ export function figura(id) {
 
 // -------------------------------------------------------------------- barco
 
-/** A carranca sumida, que aparece na capa e no fim. */
+/** A carranca do barco, símbolo do jogo: capa e verso das cartas. */
 /** O envelope da solução: a aba abre e o lacre some (animação em estilo.css). */
 export const ENVELOPE = `<svg class="envelope" viewBox="0 0 200 134" aria-hidden="true"><g stroke="#1b1230" stroke-width="5" stroke-linejoin="round"><path d="M5 8h190v121H5z" fill="#d9bf8c"/><path class="aba" d="M5 8h190L100 78z" fill="#f4e6c6"/><path d="M5 129 82 62q18-13 36 0l77 67z" fill="#ecd9ae"/><path d="M5 8l78 62L5 129zM195 8l-78 62 78 59z" fill="#e4cd9b"/><path class="aba frente" d="M5 8h190L100 84z" fill="#f4e6c6"/></g><g class="lacre"><circle cx="100" cy="78" r="17" fill="#e4503a" stroke="#1b1230" stroke-width="5"/><path d="M92 78l6 6 11-12" fill="none" stroke="#fff8e6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 
@@ -198,11 +207,12 @@ export function barco(deitado) {
     const { x, y } = m.ponto(n);
     return `<g class="lanterna" data-no="${n}"><circle class="toque" cx="${x}" cy="${y}" r="26"/><circle class="halo" cx="${x}" cy="${y}" r="${R * 1.55}"/><circle class="bola" cx="${x}" cy="${y}" r="${R * 0.8}"/></g>`;
   }).join('');
-  const [px, py, pt] = deitado ? [820, 307.5, 22] : [200, 26.200, 14];
+  // A carranca fica na proa, no círculo do desenho do barco.
+  const [px, py, pt] = deitado ? [820, 300, 34] : [200, 21, 22];
   return `<svg class="barco" viewBox="0 0 ${L} ${A}" role="img" aria-label="Tabuleiro: o barco visto de cima, à noite">
     <image href="img/barco-${deitado ? 'tv' : 'celular'}.jpg" x="${-bx}" y="${-by}" width="${L + bx * 2}" height="${A + by * 2}"/>
     ${LUGARES.map((l) => { const r = m.comodo(l.id); return `<g class="comodo" data-no="${l.id}"><rect class="luz" x="${r.x}" y="${r.y}" width="${r.l}" height="${r.a}" rx="2"/>${placa(l, m)}</g>`; }).join('')}
-    <text class="falta" x="${px}" y="${py}" style="font-size:${pt}px">?</text>${lanternas}<g class="peoes"></g></svg>`;
+    ${CARRANCA.replace('<svg', `<svg x="${px - pt / 2}" y="${py - pt / 2}" width="${pt}" height="${pt}"`)}${lanternas}<g class="peoes"></g></svg>`;
 }
 
 /** A peça: uma ficha com a cor do personagem atrás do busto inteiro. */

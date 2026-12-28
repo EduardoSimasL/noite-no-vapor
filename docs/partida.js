@@ -7,6 +7,7 @@
 // reserva) guarda uma cópia cifrada para assumir se o dono sumir.
 import * as R from './regras.js';
 import { pensar } from './robo.js';
+import { VERSOES } from './casos.js';
 
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const TAMANHO_CODIGO = 5;
@@ -25,7 +26,11 @@ export const TEMPOS = {
 /** Só passa o comando à TV uma mesa em que todos os celulares entendem isso. */
 const VERSAO = 2;
 /** O que o celular que organiza pode pedir à TV. */
-const ORDENS = ['porRobo', 'tirar', 'comecar', 'voltarParaSala'];
+const ORDENS = ['porRobo', 'tirar', 'comecar', 'voltarParaSala', 'encerrarNoite'];
+
+/** Pontos no placar da noite: resolver o caso vale mais do que só sobrar. */
+export const PONTOS = { resolveu: 3, sobrou: 1 };
+const novaNoite = () => ({ partidas: 0, pontos: {}, fim: false });
 
 const copiar = (x) => JSON.parse(JSON.stringify(x));
 const maisNovo = (a, b) => a.epoca > b.epoca || (a.epoca === b.epoca && a.seq > b.seq);
@@ -35,6 +40,9 @@ const donoJoga = (mesa) => mesa.jogadores.some((j) => j.id === mesa.dono);
 const cede = (minha, outra) => (minha.jogadores.length
   ? minha.etapa === 'sala' && outra.etapa === 'sala' && outra.jogadores.length > 0 && outra.sala < minha.sala
   : outra.jogadores.length > 0 || outra.sala < minha.sala);
+
+/** Ninguém jogou ainda nesta partida. */
+export const inicio = (pub) => pub.rodada === 1 && pub.fase === 'rolar' && !pub.dado && !pub.historia.length;
 
 export class Partida {
   /** memoria: {ler, gravar, apagar}. abrirCanal(codigo, {aoReceber, aoConectar}). */
@@ -203,6 +211,9 @@ export class Partida {
     // Dois toques seguidos não recomeçam uma partida em andamento.
     if ((m.etapa === 'jogo' && m.pub.fase !== 'fim') || !this.humanos()) return;
     m.etapa = 'sala';
+    if (!m.noite || m.noite.fim) m.noite = novaNoite();
+    // Qual dos motivos de cada pessoa vale nesta partida.
+    m.caso = ((m.caso ?? R.sorteio(VERSOES)) + 1) % VERSOES;
     m.jogadores = m.jogadores.filter((j) => !j.saiu);
     while (m.jogadores.length < R.MIN_JOGADORES) this.porRobo();
     this.completo = R.novaPartida(R.embaralhar(m.jogadores), R.sorteio, (this.completo?.passo ?? 0) + 1);
@@ -210,10 +221,28 @@ export class Partida {
     m.partida++;
     this.mudou();
   }
+  /** Fecha o placar e mostra quem venceu a noite. A próxima partida começa outra. */
+  encerrarNoite() {
+    if (!this.souDono) return this.pedir('encerrarNoite');
+    const m = this.mesa;
+    if (m.etapa !== 'jogo' || m.pub.fase !== 'fim' || !m.noite || m.noite.fim) return;
+    m.noite.fim = true;
+    this.mudou();
+  }
+  /** Conta a partida que acabou, uma vez só, mesmo que o comando troque de aparelho. */
+  pontuar() {
+    const m = this.mesa, { pub } = m;
+    if (pub.fase !== 'fim' || !m.noite || m.pontuada === m.partida) return;
+    m.pontuada = m.partida;
+    const certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), { pontos } = m.noite;
+    pontos[pub.vencedor] = (pontos[pub.vencedor] ?? 0) + (certo ? PONTOS.resolveu : PONTOS.sobrou);
+    m.noite.partidas++;
+  }
   voltarParaSala() {
     if (!this.souDono) return this.pedir('voltarParaSala');
     if (this.mesa.etapa === 'jogo' && this.pub.fase !== 'fim') return;
     Object.assign(this.mesa, { etapa: 'sala', pub: null });
+    if (this.mesa.noite?.fim) this.mesa.noite = novaNoite();
     this.mesa.jogadores = this.mesa.jogadores.filter((j) => !j.saiu);
     this.mudou();
   }
@@ -238,6 +267,7 @@ export class Partida {
       m.seq++;
       if (m.etapa === 'jogo') {
         m.pub = R.publico(this.completo);
+        this.pontuar();
         this.priv = this.eu ? R.privado(this.completo, this.eu.id) : null;
         this.marcarEtapa();
       }
@@ -339,7 +369,9 @@ export class Partida {
     const passou = agora - this.desde;
     const robo = j.robo || j.saiu;
     // O robô espera todos lerem o número do dado antes de andar.
-    const limite = robo ? this.T.robo * (this.pub.fase === 'andar' ? 2.1 : 1) : this.limite() && (this.presente(id) ? this.limite() : this.T.semSinal);
+    // E, na primeira jogada, espera lerem a história do caso.
+    const calma = this.pub.fase === 'andar' ? 2.1 : inicio(this.pub) ? 4.5 : 1;
+    const limite = robo ? this.T.robo * calma : this.limite() && (this.presente(id) ? this.limite() : this.T.semSinal);
     if (!limite || passou < limite) return;
     const e = this.completo;
     const lance = pensar(R.publico(e), R.privado(e, id), id, R.sorteio, { acusa: robo });

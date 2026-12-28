@@ -58,7 +58,7 @@ async function abrir() {
 }
 
 /** Uma partida nova, parada na vez de quem joga. */
-async function nova(p, prepara = () => {}) {
+async function nova(p, prepara = () => {}, historia = false) {
   cel.contentDocument.querySelector('dialog[open]')?.close();
   p.mesa.etapa = 'sala';
   p.comecar();
@@ -66,12 +66,17 @@ async function nova(p, prepara = () => {}) {
   e.vez = e.jogadores.indexOf(eu);
   prepara(e, eu);
   p.mudou();
-  await espera(2600);
+  if (!historia) { await espera(700); cel.contentDocument.querySelector('#folha [data-faz=fechar]')?.click(); await espera(1500); }
   return [e, eu];
 }
 const errada = (e) => ({ ...e.solucao, t: 'acusar', quem: R.SUSPEITOS.find((s) => s.id !== e.solucao.quem).id });
 
 const CENAS = [
+  ['História do caso', 'Nas duas telas: a morte do Coronel.', async (p) => {
+    olhar('#tv');
+    await nova(p, undefined, true);
+    await espera(8000);
+  }],
   ['Carta mostrada', 'No celular: alguém mostra uma carta para você, e ela vira.', async (p) => {
     olhar('#celular');
     const [e, eu] = await nova(p, (x, j) => { x.pos[j.quem] = R.LUGARES[0].id; x.fase = 'palpite'; });
@@ -105,6 +110,15 @@ const CENAS = [
     }
     p.mudou();
     await espera(10500);
+  }],
+  ['Pódio da noite', 'Depois de várias partidas: quem venceu a noite.', async (p) => {
+    olhar('#tv');
+    const [e, eu] = await nova(p);
+    R.aplicar(e, eu.id, { t: 'acusar', ...e.solucao });
+    p.mudou();
+    e.jogadores.forEach((j, i) => { p.mesa.noite.pontos[j.id] = j === eu ? 7 : 3 + (i % 2); });
+    p.encerrarNoite();
+    await espera(7000);
   }],
 ];
 

@@ -419,3 +419,45 @@ test('dono sem internet não joga pelos robôs sozinho', async () => {
   assert.equal(ps[0].completo.passo, passo);
   ps.forEach((p) => p.encerrar());
 });
+
+test('placar da noite: conta uma vez por partida, passa para a TV, encerra e recomeça', async () => {
+  const rede = novaRede(), [a, b] = await mesaPronta(rede, 2);
+  a.comecar();
+  await ate(() => b.pub, 'b na partida');
+  const caso = a.mesa.caso, acaba = (dono, id, certo) => {
+    const e = dono.completo, s = e.solucao;
+    const acusa = (x, l) => { e.vez = e.jogadores.findIndex((j) => j.id === x); Object.assign(e, { fase: 'rolar', palpite: null }); assert.ok(R.aplicar(e, x, { t: 'acusar', ...l })); };
+    if (certo) acusa(id, s); else for (const j of e.jogadores) if (j.id !== id) acusa(j.id, { ...s, quem: R.SUSPEITOS.find((x) => x.id !== s.quem).id });
+    dono.mudou();
+  };
+  acaba(a, b.eu.id, true);
+  a.mudou(); a.mudou(); // Repintar ou reenviar não conta de novo.
+  await ate(() => b.mesa.noite?.partidas === 1, 'b vê o placar');
+  assert.deepEqual(b.mesa.noite.pontos, { [b.eu.id]: 3 });
+
+  // A TV entra, assume no fim da partida e não conta o mesmo resultado outra vez.
+  const tv = aparelho(rede);
+  await tv.assistir(a.codigo);
+  await ate(() => tv.souDono && !a.souDono, 'a TV assume');
+  assert.deepEqual(tv.mesa.noite, { partidas: 1, pontos: { [b.eu.id]: 3 }, fim: false });
+
+  a.comecar();
+  await ate(() => tv.mesa.partida === 2 && a.pub?.fase !== 'fim' && b.pub?.fase !== 'fim', 'segunda partida');
+  assert.notEqual(tv.mesa.caso, caso, 'os motivos mudam de uma partida para outra');
+  a.encerrarNoite();
+  await espera(100);
+  assert.equal(tv.mesa.noite.fim, false, 'não se encerra a noite no meio da partida');
+  acaba(tv, a.eu.id, false);
+  await ate(() => a.mesa.noite.partidas === 2 && b.mesa.noite.partidas === 2, 'placar da segunda');
+  assert.deepEqual(a.mesa.noite.pontos, { [b.eu.id]: 3, [a.eu.id]: 1 });
+
+  b.encerrarNoite();
+  await espera(100);
+  assert.equal(tv.mesa.noite.fim, false, 'só quem organiza encerra');
+  a.encerrarNoite();
+  await ate(() => a.mesa.noite.fim && b.mesa.noite.fim, 'todos veem o pódio');
+  a.comecar();
+  await ate(() => tv.mesa.partida === 3 && b.mesa.partida === 3, 'outra noite');
+  assert.deepEqual(b.mesa.noite, { partidas: 0, pontos: {}, fim: false });
+  for (const p of [a, b, tv]) p.encerrar();
+});

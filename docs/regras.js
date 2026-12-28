@@ -13,12 +13,13 @@ export const SUSPEITOS = [
   { id: 'zeca', nome: 'Zeca', papel: 'pescador', cor: '#4a78d6' },
 ];
 export const OBJETOS = [
+  // Os códigos são os da primeira versão; mudar quebraria partidas em andamento.
   { id: 'serrote', nome: 'Serrote', com: 'o serrote' },
-  { id: 'rede', nome: 'Rede de pesca', com: 'a rede de pesca' },
-  { id: 'carrinho', nome: 'Carrinho', com: 'o carrinho' },
-  { id: 'farinha', nome: 'Saco de farinha', com: 'o saco de farinha' },
-  { id: 'guardachuva', nome: 'Guarda-chuva', com: 'o guarda-chuva' },
-  { id: 'cobertor', nome: 'Cobertor', com: 'o cobertor' },
+  { id: 'rede', nome: 'Corda', com: 'a corda' },
+  { id: 'carrinho', nome: 'Remo', com: 'o remo' },
+  { id: 'farinha', nome: 'Veneno', com: 'o veneno' },
+  { id: 'guardachuva', nome: 'Lampião', com: 'o lampião' },
+  { id: 'cobertor', nome: 'Faca de peixe', com: 'a faca de peixe' },
 ];
 export { LUGARES };
 

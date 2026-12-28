@@ -1,0 +1,12 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Quadros do vídeo</title><base href="../docs/">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bahianita&family=Cabin:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<style>body { overflow: hidden; }</style><div id="v"></div>
+<script type="module">
+// Quadros da aula: ?deitado para o formato da TV. O arte/video.mjs grava por aqui.
+import { montarAula } from '../docs/aula.js';
+window.aula = montarAula(document.querySelector('#v'), { deitada: new URLSearchParams(location.search).has('deitado') });
+aula.ir(0);
+await document.fonts.ready;
+window.pronta = true;
+</script></html>

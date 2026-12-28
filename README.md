@@ -1,6 +1,6 @@
 # Noite no Vapor
 
-Jogo de dedução online, em português, para 1 a 8 celulares, com o tabuleiro na TV se quiser. A carranca do barco sumiu: descubra quem levou, com o quê e onde escondeu.
+Jogo de dedução online, em português, para 1 a 8 celulares, com o tabuleiro na TV se quiser. O Coronel foi encontrado morto no barco: descubra quem foi, com o quê e onde.
 
 **Jogar:** https://eduardosimasl.github.io/noite-no-vapor/ (na TV, https://eduardosimasl.github.io/noite-no-vapor/?tv)
 
@@ -38,6 +38,8 @@ Nome, história, personagens, tabuleiro e desenhos são originais.
 | `docs/app.js`, `docs/estilo.css` | Telas do celular e da TV |
 | `docs/dado.js` | O dado 3D e a rolagem |
 | `docs/som.js` | Os efeitos sonoros |
+| `docs/casos.js` | A morte do Coronel e os motivos de cada personagem. Só história, não muda as regras |
+| `docs/aula.js` | O vídeo de como se joga, animado com os desenhos do jogo. `node arte/video.mjs saida.mp4` grava em arquivo (precisa do Google Chrome e do ffmpeg) |
 | `docs/qr.js` | O QR code da sala |
 
 ## Rodar e testar
