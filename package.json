@@ -1,0 +1,1 @@
+{"name":"noite-no-vapor","private":true,"type":"module","scripts":{"test":"node --test testes/","desenhar":"node arte/desenhar.mjs"}}
