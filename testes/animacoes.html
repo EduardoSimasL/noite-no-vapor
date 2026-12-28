@@ -1,0 +1,140 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Animações do Noite no Vapor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bahianita&family=Cabin:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../docs/estilo.css">
+<style>
+body { padding: 0 16px 16px; overflow: auto; }
+main { max-width: 1500px; margin: auto; display: grid; gap: 14px; }
+.comando { position: sticky; top: 0; z-index: 5; background: var(--fundo, #161936); padding: 10px 0; display: grid; gap: 8px; }
+.botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.botoes .bt { width: auto; padding: 8px 12px; font-size: 15px; }
+.botoes .agora { outline: 3px solid var(--luz); outline-offset: 2px; }
+#diz { min-height: 1.4em; font-size: 19px; font-weight: 700; color: var(--luz); }
+.telas { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.tela { position: relative; overflow: hidden; border-radius: 12px; outline: 3px solid #3a4180; }
+.tela iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+</style>
+<main>
+  <div class="comando"><div class="botoes"></div><p id="diz" role="status">Abrindo a sala…</p></div>
+  <div class="telas">
+    <div class="tela" id="tv" data-w="1280" data-h="720"><iframe title="TV"></iframe></div>
+    <div class="tela" id="celular" data-w="390" data-h="760"><iframe title="Celular"></iframe></div>
+  </div>
+</main>
+<script type="module">
+// TV e celular de verdade, numa sala de verdade, com a partida posta no ponto de cada animação.
+import * as R from '../docs/regras.js';
+const $ = (s) => document.querySelector(s), espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const tv = $('#tv iframe'), cel = $('#celular iframe'), diz = $('#diz'), botoes = $('.botoes');
+
+function medir() {
+  const largo = $('main').clientWidth, lado = largo > 760;
+  const alturaTv = lado ? (largo - 16) / (1280 / 720 + 390 / 760) : largo * 720 / 1280;
+  for (const [el, alto] of [[$('#tv'), alturaTv], [$('#celular'), lado ? alturaTv : Math.min(largo * 760 / 390, Math.max(320, innerHeight - $('.comando').offsetHeight - 30))]]) {
+    const w = +el.dataset.w, h = +el.dataset.h, k = alto / h, f = el.firstElementChild;
+    el.style.width = `${w * k}px`; el.style.height = `${alto}px`;
+    f.style.width = `${w}px`; f.style.height = `${h}px`; f.style.transform = `scale(${k})`;
+  }
+}
+addEventListener('resize', medir);
+medir();
+
+/** Em painel estreito as telas ficam uma embaixo da outra: mostra a da animação. */
+const olhar = (id) => scrollTo({ top: $(id).offsetTop - $('.comando').offsetHeight - 8, behavior: 'smooth' });
+
+async function ate(f, ms = 20000) {
+  for (const fim = Date.now() + ms; Date.now() < fim; await espera(100)) { try { const v = f(); if (v) return v; } catch { /* ainda carregando */ } }
+  throw new Error('A sala não abriu. Recarregue a página.');
+}
+async function abrir() {
+  for (const k of Object.keys(localStorage)) if (/^vapor\..*demo[tc]$/.test(k)) localStorage.removeItem(k);
+  tv.src = '../docs/?tv&aba=demot';
+  const p = await ate(() => tv.contentWindow.partida?.souDono && tv.contentWindow.partida);
+  cel.src = `../docs/?sala=${p.codigo}&aba=democ`;
+  const doc = await ate(() => cel.contentWindow.partida && cel.contentDocument.querySelector('[data-faz=entrar]') && cel.contentDocument);
+  doc.querySelector('#nome').value = 'Você';
+  doc.querySelector('[data-faz=entrar]').click();
+  await ate(() => p.mesa.jogadores.length === 1 && cel.contentWindow.partida.tela === 'sala');
+  return p;
+}
+
+/** Uma partida nova, parada na vez de quem joga. */
+async function nova(p, prepara = () => {}) {
+  cel.contentDocument.querySelector('dialog[open]')?.close();
+  p.mesa.etapa = 'sala';
+  p.comecar();
+  const e = p.completo, eu = e.jogadores.find((j) => !j.robo);
+  e.vez = e.jogadores.indexOf(eu);
+  prepara(e, eu);
+  p.mudou();
+  await espera(2600);
+  return [e, eu];
+}
+const errada = (e) => ({ ...e.solucao, t: 'acusar', quem: R.SUSPEITOS.find((s) => s.id !== e.solucao.quem).id });
+
+const CENAS = [
+  ['Carta mostrada', 'No celular: alguém mostra uma carta para você, e ela vira.', async (p) => {
+    olhar('#celular');
+    const [e, eu] = await nova(p, (x, j) => { x.pos[j.quem] = R.LUGARES[0].id; x.fase = 'palpite'; });
+    const minhas = R.privado(e, eu.id).mao, quem = R.SUSPEITOS.find((s) => s.id !== e.solucao.quem && !minhas.includes(s.id)).id;
+    R.aplicar(e, eu.id, { t: 'palpite', quem, objeto: e.solucao.objeto });
+    p.mudou();
+    await ate(() => cel.contentDocument.querySelector('dialog[open] .vira'), 15000);
+    await espera(3500);
+  }],
+  ['Acusação errada', 'Nas duas telas: a acusação errada faz tremer, e a TV pisca em vermelho.', async (p) => {
+    olhar('#tv');
+    const [e, eu] = await nova(p);
+    R.aplicar(e, eu.id, errada(e));
+    p.mudou();
+    await espera(4200);
+  }],
+  ['Envelope: resolveu o caso', 'Na TV: o envelope abre, as cartas viram e só depois aparece quem venceu.', async (p) => {
+    olhar('#tv');
+    const [e, eu] = await nova(p);
+    R.aplicar(e, eu.id, { t: 'acusar', ...e.solucao });
+    p.mudou();
+    await espera(7500);
+  }],
+  ['Envelope: só sobrou um', 'Na TV: o último erro, e depois o envelope explica por que quem sobrou venceu.', async (p) => {
+    olhar('#tv');
+    const [e] = await nova(p);
+    for (const j of e.jogadores.filter((x) => x.robo)) {
+      e.vez = e.jogadores.indexOf(j);
+      e.fase = 'rolar';
+      R.aplicar(e, j.id, errada(e));
+    }
+    p.mudou();
+    await espera(10500);
+  }],
+];
+
+let ocupado = true;
+const p = await abrir().catch((erro) => { diz.textContent = erro.message; throw erro; });
+async function rodar(lista) {
+  if (ocupado) return;
+  ocupado = true;
+  tv.contentWindow.som.acordar(); // Só a TV faz som, para não tocar em dobro.
+  for (const i of lista) {
+    [...botoes.children].forEach((b, n) => b.classList.toggle('agora', n === i + 1));
+    diz.textContent = `Preparando: ${CENAS[i][0].toLowerCase()}…`;
+    const troca = setTimeout(() => { diz.textContent = CENAS[i][1]; }, 1300);
+    try { await CENAS[i][2](p); } catch (erro) { diz.textContent = erro.message; } finally { clearTimeout(troca); }
+  }
+  // Sem isto, depois da acusação errada os robôs seguiriam jogando sozinhos.
+  if (p.completo.fase !== 'fim' && p.completo.jogadores[p.completo.vez].robo) await nova(p);
+  [...botoes.children].forEach((b) => b.classList.remove('agora'));
+  diz.textContent = 'Toque em qualquer botão para ver de novo.';
+  ocupado = false;
+}
+[['Ver todas', CENAS.map((_, i) => i)], ...CENAS.map(([nome], i) => [nome, [i]])].forEach(([nome, lista], n) => {
+  const b = document.createElement('button');
+  b.className = `bt ${n ? '' : 'forte'}`;
+  b.textContent = nome;
+  b.onclick = () => rodar(lista);
+  botoes.append(b);
+});
+ocupado = false;
+medir();
+diz.textContent = 'Toque em Ver todas.';
+window.pronta = true;
+</script></html>

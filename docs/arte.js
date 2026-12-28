@@ -167,6 +167,9 @@ export function figura(id) {
 // -------------------------------------------------------------------- barco
 
 /** A carranca sumida, que aparece na capa e no fim. */
+/** O envelope da solução: a aba abre e o lacre some (animação em estilo.css). */
+export const ENVELOPE = `<svg class="envelope" viewBox="0 0 200 134" aria-hidden="true"><g stroke="#1b1230" stroke-width="5" stroke-linejoin="round"><path d="M5 8h190v121H5z" fill="#d9bf8c"/><path class="aba" d="M5 8h190L100 78z" fill="#f4e6c6"/><path d="M5 129 82 62q18-13 36 0l77 67z" fill="#ecd9ae"/><path d="M5 8l78 62L5 129zM195 8l-78 62 78 59z" fill="#e4cd9b"/><path class="aba frente" d="M5 8h190L100 84z" fill="#f4e6c6"/></g><g class="lacre"><circle cx="100" cy="78" r="17" fill="#e4503a" stroke="#1b1230" stroke-width="5"/><path d="M92 78l6 6 11-12" fill="none" stroke="#fff8e6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+
 export const CARRANCA = `<svg viewBox="0 0 120 120" aria-hidden="true"><g ${tr}>
   <path d="M22 38Q18 8 60 8t38 30l8 22q-2 40-46 52Q16 100 14 60z" fill="#d8442f"/>
   <path d="M22 40Q10 30 12 14q16 2 22 14zM98 40q12-10 10-26-16 2-22 14z" fill="#1d6f8a"/>
