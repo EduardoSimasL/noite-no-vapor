@@ -5,6 +5,7 @@ import { CanalSupabase, criarCofre } from './rede.js';
 import { Partida, TAMANHO_CODIGO } from './partida.js';
 import { qr } from './qr.js';
 import { DURACAO, criarDado, face } from './dado.js';
+import { criarSom } from './som.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app'), folha = $('#folha');
@@ -21,14 +22,20 @@ const guardado = {
   apagar(k) { try { localStorage.removeItem(`vapor.${k}${sufixo}`); } catch { /* idem */ } },
 };
 
+// A TV guarda a mesa à parte: ela e um celular de teste podem estar no mesmo navegador.
+const naTv = url.has('tv'), chavePartida = naTv ? 'partida.tv' : 'partida';
 const p = new Partida({
   abrirCanal: (codigo, ouvir) => new CanalSupabase(codigo, ouvir),
   criarCofre,
-  memoria: { ler: () => guardado.ler('partida'), gravar: (v) => guardado.gravar('partida', v), apagar: () => guardado.apagar('partida') },
+  memoria: { ler: () => guardado.ler(chavePartida), gravar: (v) => guardado.gravar(chavePartida, v), apagar: () => guardado.apagar(chavePartida) },
   aoMudar: () => pintar(),
 });
 
-if (sufixo) window.partida = p; // Só nos testes com várias abas.
+// Cada aparelho tem o seu mudo: na mesa com TV, dá para calar os celulares.
+const chaveMudo = naTv ? 'mudo.tv' : 'mudo';
+const som = criarSom({ mudo: guardado.ler(chaveMudo) === true, aoMudar: () => pintar() });
+
+if (sufixo) Object.assign(window, { partida: p, som }); // Só nos testes com várias abas.
 
 /** Só mexe na página quando o conteúdo muda, para não cortar toques e animações. */
 function poe(el, html) {
@@ -92,9 +99,10 @@ const elenco = () => {
     return `<button data-faz="quem" data-id="${s.id}" class="${eu?.quem === s.id ? 'meu' : ''}" ${preso ? 'disabled' : ''} aria-label="${s.nome}, ${s.papel}">${retrato(s.id)}</button>`;
   }).join('')}</div>`;
 };
+const organizador = () => p.mesa.jogadores.find((j) => j.id === p.organizador)?.nome ?? 'alguém';
 const muita = (js) => (js.length > 4 ? 'muita' : '');
-const gente = (comBotao) => `<ul class="gente ${muita(p.mesa.jogadores)}">${p.mesa.jogadores.map((j) => `<li>${retrato(j.quem)}<b>${esc(muita(p.mesa.jogadores) ? j.nome.replace('Robô ', '') : j.nome)}<small>${muita(p.mesa.jogadores) ? `${carta(j.quem).nome}${j.robo ? ', robô' : ''}` : `${carta(j.quem).nome}, ${carta(j.quem).papel}${j.id === p.mesa.dono ? '. Organiza a sala' : ''}`}</small></b>
-  ${comBotao && p.souDono && j.id !== p.eu.id ? `<button class="tirar" data-faz="tirar" data-id="${j.id}" aria-label="Tirar ${esc(j.nome)}">×</button>` : ''}</li>`).join('')}</ul>`;
+const gente = (comBotao) => `<ul class="gente ${muita(p.mesa.jogadores)}">${p.mesa.jogadores.map((j) => `<li>${retrato(j.quem)}<b>${esc(muita(p.mesa.jogadores) ? j.nome.replace('Robô ', '') : j.nome)}<small>${muita(p.mesa.jogadores) ? `${carta(j.quem).nome}${j.robo ? ', robô' : ''}` : `${carta(j.quem).nome}, ${carta(j.quem).papel}${j.id === p.organizador ? '. Organiza a sala' : ''}`}</small></b>
+  ${comBotao && p.organizo && j.id !== p.eu.id ? `<button class="tirar" data-faz="tirar" data-id="${j.id}" aria-label="Tirar ${esc(j.nome)}">×</button>` : ''}</li>`).join('')}</ul>`;
 
 function telaSala() {
   const n = p.mesa.jogadores.length, solo = !p.canal;
@@ -103,11 +111,17 @@ function telaSala() {
     <div class="linha"><button class="bt claro" data-faz="convidar">Convidar</button><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button></div>`}
     <p class="dica">Escolha seu personagem</p>${elenco()}
     ${gente(true)}
-    ${p.souDono ? `<div class="linha">${n < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}<button class="bt forte" data-faz="comecar">Começar</button></div>
+    ${p.organizo ? `<div class="linha">${n < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}<button class="bt forte" data-faz="comecar">Começar</button></div>
       ${n < 3 ? `<p class="dica">São pelo menos três na mesa. Se faltar gente, ${n === 2 ? 'entra um robô' : 'entram robôs'}.</p>` : ''}`
-    : '<p class="dica" style="text-align:center">Esperando quem criou a sala começar.</p>'}
-    <div class="rodape"><button class="bt leve" data-faz="sair">Sair da sala</button><button class="bt leve" data-faz="regras">Como se joga</button></div>
+    : `<p class="dica" style="text-align:center">Esperando ${esc(organizador())} começar.</p>`}
+    <div class="rodape"><button class="bt leve" data-faz="sair">Sair da sala</button><button class="bt leve" data-faz="regras">Como se joga</button>${botaoSom('bt leve')}</div>
   </main>`;
+}
+
+/** Na TV, enquanto o navegador não libera o áudio, o botão pede o clique. */
+function botaoSom(classe) {
+  const falta = p.tv && !som.pronto && !som.mudo, ligado = !som.mudo && !falta;
+  return `<button class="${classe} som ${falta ? 'claro' : ''}" data-faz="som" ${falta ? 'data-ligar="1"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="${ligado ? 'M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12' : 'M16 9l5 6M21 9l-5 6'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>${falta ? 'Ligar o som' : ligado ? 'Som ligado' : 'Sem som'}</button>`;
 }
 
 // ---------------------------------------------------------------- partida
@@ -207,11 +221,13 @@ function verDado(pub, minha) {
   // Abrir a tela no meio de uma vez não repete uma rolagem que já passou.
   if (pub.fase !== 'andar' || (primeira && !dado.sacudindo)) {
     if (dado.sacudindo && !p.acao && pub.fase !== 'rolar') dado.fim();
+    else dado.soltar();
     return;
   }
   rolandoAte = Date.now() + DURACAO;
   setTimeout(pintar, DURACAO + 20);
   if (cena) cena.ate = 0;
+  som.tocar('dado');
   dado.cair(pub.dado, `${minha ? 'Você' : nome(pub.jogadores[pub.vez].id)} tirou ${pub.dado}`, minha);
 }
 
@@ -239,6 +255,7 @@ function pintarPeoes(svg, m) {
     g._passo = a.passo;
     const el = $(`[data-quem="${a.quem}"]`, g);
     g.append(el);
+    som.tocar('passos', 0, { n: a.caminho.length - 1 });
     el.animate?.(a.caminho.map((n) => ({ transform: lugar(n, a.quem) })), { duration: 260 * (a.caminho.length - 1) + 120, easing: 'ease-in-out' });
   }
 }
@@ -314,15 +331,15 @@ const FOLHAS = {
   },
   mostrar: () => { const h = p.pub.palpite; return `<h2>${nome(h.de)} pergunta</h2><p>${fraseTrio(h)}? Toque na carta que só ${nome(h.de)} vai ver.</p><div class="cartas">${p.priv.mostrar.map((c) => cartao(c, { faz: 'mostrarcarta' })).join('')}</div>`; },
   vista: () => `<h2>${nome(aberta.de)} mostrou</h2>${cartao(aberta.carta, { classe: 'unica' })}<p>Só você viu. Já marquei no seu caderno.</p><button class="bt forte" data-faz="fechar">Entendi</button>`,
-  menu: () => `<h2>Menu</h2>${p.canal ? `<p>Sala <b>${p.codigo}</b></p><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button>` : ''}<button class="bt" data-faz="regras">Como se joga</button><button class="bt" data-faz="sair">Sair da partida</button>${fecho}`,
+  menu: () => `<h2>Menu</h2>${p.canal ? `<p>Sala <b>${p.codigo}</b></p><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button>` : ''}${botaoSom('bt')}<button class="bt" data-faz="regras">Como se joga</button><button class="bt" data-faz="sair">Sair da partida</button>${fecho}`,
   sair: () => `<h2>Sair da partida?</h2><p>Um robô fica com as suas cartas, e você não volta para esta partida.</p><div class="linha"><button class="bt" data-faz="fechar">Ficar</button><button class="bt forte" data-faz="sairmesmo">Sair</button></div>`,
   codigo: () => `<h2>Entrar na sala</h2><label class="campo"><span style="color:inherit">Código de ${TAMANHO_CODIGO} letras</span><input id="codigo" class="codigo" maxlength="${TAMANHO_CODIGO}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label><button class="bt forte" data-faz="${aberta.tv ? 'tvcodigo' : 'entrarcodigo'}">${aberta.tv ? 'Mostrar esta sala' : 'Entrar'}</button>`,
-  ajudatv: () => `<h2>Tabuleiro na TV</h2><p>No navegador da TV ou do computador ligado a ela, abra:</p><p style="font-size:19px;overflow-wrap:anywhere"><b>${esc(base.replace(/^https?:\/\//, ''))}?tv</b></p><p>Toque em <b>Já tenho uma sala</b> e digite <b>${p.codigo}</b>. A TV mostra só o que todos podem ver: suas cartas e seu caderno ficam no celular.</p>${fecho}`,
+  ajudatv: () => `<h2>Tabuleiro na TV</h2><p>No navegador da TV ou do computador ligado a ela, abra:</p><p style="font-size:19px;overflow-wrap:anywhere"><b>${esc(base.replace(/^https?:\/\//, ''))}?tv</b></p><p>Toque em <b>Já tenho uma sala</b> e digite <b>${p.codigo}</b>. A TV passa a comandar a partida, então ninguém derruba a sala se sair. Ela mostra só o que todos podem ver: suas cartas e seu caderno ficam no celular.</p>${fecho}`,
   regras: () => `<h2>Como se joga</h2><p>Uma pessoa, um objeto e um cômodo estão no envelope. As outras ${CARTAS.length - 3} cartas foram distribuídas. Quem descobrir as três do envelope vence.</p>
     <ol><li><b>Role o dado</b> e ande até o número que sair. Entrar num cômodo encerra o movimento.</li><li><b>Dê um palpite:</b> uma pessoa e um objeto, no cômodo em que você está. A pessoa citada vai para lá.</li><li>Na ordem da mesa, o primeiro que tiver uma das três cartas <b>mostra uma só para você</b>. Se ninguém tiver, é uma pista e tanto.</li><li>Quem foi chamado a um cômodo pode investigar ali na próxima vez, sem rolar o dado.</li><li><b>Acuse</b> na sua vez, de qualquer lugar. Se errar, você sai da investigação, mas continua mostrando cartas. Se todos os outros errarem, quem sobrar vence.</li></ol>${fecho}`,
   fim: () => { const pub = p.pub, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), eu = pub.vencedor === p.eu.id;
     return `<h2>${certo ? (eu ? 'Você resolveu o caso!' : `${nome(pub.vencedor)} resolveu o caso`) : (eu ? 'Só sobrou você!' : `Só sobrou ${nome(pub.vencedor)}`)}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<p>Foi ${fraseTrio(pub.solucao)}.</p><div class="cartas">${[pub.solucao.quem, pub.solucao.objeto, pub.solucao.lugar].map((c) => cartao(c)).join('')}</div>
-    ${p.souDono ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}` : '<p>Quem organiza a sala pode começar outra.</p>'}<button class="bt leve" data-faz="sairmesmo">Sair</button>`; },
+    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}` : '<p>Quem organiza a sala pode começar outra.</p>'}<button class="bt leve" data-faz="sairmesmo">Sair</button>`; },
 };
 const fecho = '<button class="bt" data-faz="fechar">Fechar</button>';
 const cartao = (c, { faz, sim, sei, vista, classe = '' } = {}) =>
@@ -371,8 +388,8 @@ function folhasSozinhas(pub, eu, age) {
 function telaTvSala() {
   const link = `${base}?sala=${p.codigo}`;
   return `<main class="tvsala"><div class="entrada"><h1>Noite no Vapor</h1><p>Aponte a câmera do celular ou abra o jogo e digite o código da sala:</p><div class="codigao">${p.codigo}</div>
-    ${p.mesa ? '' : '<div class="linha"><button class="bt" data-faz="tvsala">Já tenho uma sala</button><button class="bt leve" data-faz="tvsair">Voltar</button></div>'}<p class="dica" style="font-size:inherit">${p.conectado ? (p.mesa ? 'A partida começa pelo celular de quem organiza a sala.' : 'Quem entrar primeiro organiza a sala.') : 'Conectando…'}</p></div>
-    <div class="${p.mesa ? muita(p.mesa.jogadores) : ''}">${qr(link)}${p.mesa ? gente(false) : ''}</div></main><button class="bt leve cheia" data-faz="cheia">Tela cheia</button>`;
+    ${!p.mesa?.jogadores.length ? '<div class="linha"><button class="bt" data-faz="tvsala">Já tenho uma sala</button><button class="bt leve" data-faz="tvsair">Voltar</button></div>' : p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Começar</button>${p.mesa.jogadores.length < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}</div>` : ''}<p class="dica" style="font-size:inherit">${p.conectado ? (p.mesa?.jogadores.length ? `${p.souDono ? 'Comece aqui ou' : 'A partida começa'} pelo celular de ${esc(organizador())}.` : 'Esperando os celulares.') : 'Conectando…'}</p></div>
+    <div class="${p.mesa ? muita(p.mesa.jogadores) : ''}">${qr(link)}${p.mesa ? gente(false) : ''}</div></main><div class="cheia">${botaoSom('bt leve')}<button class="bt leve" data-faz="cheia">Tela cheia</button></div>`;
 }
 const telaTvJogo = () => `<main class="tv"><div class="palcao"><div class="casco" style="height:100%">${barco(true)}</div><div class="cenas"></div><div class="dado" hidden></div></div><aside><section class="vez"></section><ul class="mesa"></ul><div class="pe"></div></aside></main>`;
 
@@ -387,7 +404,7 @@ function pintarTv() {
   if (i && falta !== null) i.style.width = `${Math.min(100, (falta / total) * 100)}%`;
   $('.mesa').classList.toggle('cheia8', pub.jogadores.length > 6);
   poe($('.mesa'), pub.jogadores.map((j) => `<li class="${j.id === age ? 'davez' : ''} ${j.fora ? 'fora' : ''}">${retrato(j.quem)}<div><b>${esc(j.nome)}</b><small>${j.fora ? 'Só mostra cartas' : `${j.cartas} cartas`}</small></div></li>`).join(''));
-  poe($('.pe'), `<span>Rodada ${pub.rodada}</span><span>Sala <b>${p.codigo}</b></span>`);
+  poe($('.pe'), `<span>Rodada ${pub.rodada}</span><span>Sala <b>${p.codigo}</b></span>${botaoSom('bt leve')}`);
   pintarPeoes($('.palcao .barco'), medidas(true));
   pintarCena(pub);
 }
@@ -399,7 +416,7 @@ function pintarCena(pub) {
   if (cena?.partida !== partida) cena = { partida, n, ate: 0, html: '' };
   if (pub.fase === 'fim') {
     const certo = h?.t === 'acusacao' && h.certo, s = pub.solucao;
-    cena.html = `<div class="cena ${certo ? '' : 'sobrou'}"><div class="carranca">${CARRANCA}</div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${[s.quem, s.objeto, s.lugar].map((c) => cartao(c)).join('')}</div><p>Foi ${fraseTrio(s)}.</p></div>`;
+    cena.html = `<div class="cena ${certo ? '' : 'sobrou'}"><div class="carranca">${CARRANCA}</div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${[s.quem, s.objeto, s.lugar].map((c) => cartao(c)).join('')}</div><p>Foi ${fraseTrio(s)}.</p>${p.souDono ? '<div class="linha"><button class="bt forte" data-faz="comecar">Jogar de novo</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button></div>' : ''}</div>`;
     cena.ate = Infinity;
   } else if (n !== cena.n) {
     cena.n = n;
@@ -407,6 +424,41 @@ function pintarCena(pub) {
     cena.html = `<div class="cena"><h2>${nome(h.de)} acusou e errou</h2><p>Sai da investigação, mas continua mostrando cartas.</p></div>`;
   }
   poe($('.cenas'), Date.now() < cena.ate ? cena.html : '');
+}
+
+// --------------------------------------------------------------------- sons
+
+/** O que este aparelho já ouviu, para cada momento soar uma vez só. */
+let ouvido = null;
+function ouvirSala() {
+  const n = p.mesa?.jogadores.length ?? 0;
+  if (ouvido?.gente < n) som.tocar('entrou');
+  ouvido = { gente: n };
+}
+/** Compara a mesa com a da última vez e toca o que aconteceu, em ordem. Dado e passos soam com a animação. */
+function ouvirPartida(pub) {
+  const antes = ouvido, partida = `${p.mesa.sala}.${p.mesa.partida}`, h = lances(pub), age = p.quemAge(), fila = [];
+  const falta = pub.fase === 'fim' ? null : segundos(), resta = falta && falta <= 5 ? falta : null;
+  ouvido = { partida, passo: pub.passo, n: h.length, fase: pub.fase, vez: pub.vez, resta };
+  if (!antes) return; // A página acabou de abrir no meio da partida.
+  const nova = antes.partida !== partida;
+  if (!nova && resta && resta !== antes.resta && (p.tv || age === p.eu.id)) som.tocar('tique');
+  if (!nova && antes.passo === pub.passo) return;
+  if (nova) fila.push('apito');
+  else {
+    if (pub.fase === 'mostrar' && antes.fase !== 'mostrar') fila.push('palpite');
+    for (const x of h.slice(antes.n)) {
+      if (x.t === 'acusacao') { if (!x.certo) fila.push('erro'); continue; }
+      if (antes.fase !== 'mostrar') fila.push('palpite');
+      fila.push(x.mostrou ? 'carta' : 'ninguem');
+    }
+  }
+  if (pub.fase === 'fim' && antes.fase !== 'fim') fila.push('fim');
+  if (pub.fase === 'rolar' && (nova || antes.fase !== 'rolar' || antes.vez !== pub.vez)) {
+    if (p.tv) fila.push('virou'); else if (age === p.eu.id) fila.push('vez');
+  }
+  if (pub.fase === 'mostrar' && antes.fase !== 'mostrar' && !p.tv && age === p.eu.id) fila.push('pedido');
+  som.seguir(fila);
 }
 
 // ------------------------------------------------------------------ pintura
@@ -422,10 +474,12 @@ function adiantarBarco() {
 function pintar() {
   const t = p.tela, chave = `${p.tv ? 'tv.' : ''}${t}`;
   if (t === 'sala' || p.tv) adiantarBarco();
+  if (t === 'sala') ouvirSala();
   if (p.tv && t !== 'jogo') { telaAtual = chave; poe(app, telaTvSala()); return; }
   if (t === 'jogo') {
     if (telaAtual !== chave) { telaAtual = chave; app._html = null; app.innerHTML = p.tv ? telaTvJogo() : telaJogo(); dado = criarDado($('.dado')); rolagem = null; acordado(); }
     if (p.tv) pintarTv(); else { pintarJogo(); pintarFolha(); }
+    ouvirPartida(p.pub);
     return;
   }
   // Na capa, repintar apagaria o nome que a pessoa está digitando.
@@ -476,6 +530,12 @@ const FAZ = {
   tvsala: () => { abrir('codigo', { tv: true }); $('#codigo').focus(); },
   tvcodigo: () => { const c = lerCodigo(); if (c) location.search = `?tv&sala=${c}`; },
   tvsair: () => { location.href = base; },
+  som: (d) => {
+    som.mudo = d.ligar ? false : !som.mudo;
+    guardado.gravar(chaveMudo, som.mudo);
+    if (!som.mudo) setTimeout(() => som.tocar('vez'), som.pronto ? 0 : 200);
+    pintar();
+  },
   cheia: () => document.documentElement.requestFullscreen?.().catch(() => {}),
   quem: (d) => p.escolherQuem(d.id),
   robo: () => p.porRobo(),
@@ -522,6 +582,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.id === 'codigo') $('#folha .bt.forte').click(); else e.target.blur();
 });
 document.addEventListener('visibilitychange', () => {
+  p.escondida = document.visibilityState !== 'visible';
   if (document.visibilityState !== 'visible') return;
   p.voltou();
   if (p.tela === 'jogo') acordado();
@@ -530,9 +591,12 @@ setInterval(() => { if (p.tela === 'jogo') pintar(); }, 500);
 
 // ------------------------------------------------------------------ partida
 
-if (url.has('tv')) {
+if (naTv) {
   const c = (url.get('sala') ?? '').toUpperCase();
+  p.escondida = document.visibilityState !== 'visible';
   p.assistir(codigoValido(c) ? c : undefined);
+  // Com o código no endereço, recarregar a TV volta para a mesma sala.
+  history.replaceState(null, '', `?tv&sala=${p.codigo}${sufixo && `&aba=${encodeURIComponent(sufixo)}`}`);
 } else {
   const c = (url.get('sala') ?? '').toUpperCase(), antiga = guardado.ler('partida');
   // Um convite para outra sala vale mais do que a partida guardada.

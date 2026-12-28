@@ -13,7 +13,8 @@ const FRENTE = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5
 
 const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const DURACAO = 1400;
-const SEGURA = 900;
+/** Quanto o número fica na tela depois de parar; se a jogada já andou, só o mínimo. */
+const SEGURA = 2400, MINIMO = 1500;
 
 /**
  * Um dado dentro de `el`. `sacudir` começa no toque, antes de o número chegar;
@@ -22,7 +23,7 @@ const SEGURA = 900;
 export function criarDado(el) {
   el.innerHTML = `<div class="pulo"><div class="cubo">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face" style="transform:${LUGAR[n]} translateZ(calc(var(--d) / 2))">${face(n)}</div>`).join('')}</div></div><div class="chao"></div><p class="saiu"></p>`;
   const pulo = el.querySelector('.pulo'), cubo = el.querySelector('.cubo'), chao = el.querySelector('.chao'), saiu = el.querySelector('.saiu');
-  let vez = 0, relogios = [];
+  let vez = 0, relogios = [], parou = 0;
   const parar = () => {
     relogios.forEach(clearTimeout);
     relogios = [];
@@ -33,6 +34,12 @@ export function criarDado(el) {
   return {
     get sacudindo() { return el.dataset.estado === 'sacudindo'; },
     fim,
+    /** A pessoa já escolheu para onde ir: libera a tela assim que der para ler o número. */
+    soltar() {
+      if (el.dataset.estado !== 'caindo') return;
+      const eu = vez;
+      relogios.push(setTimeout(() => { if (eu === vez && el.dataset.estado === 'caindo') fim(); }, Math.max(0, parou + MINIMO - Date.now())));
+    },
     sacudir() {
       parar();
       mostrar(true);
@@ -50,6 +57,7 @@ export function criarDado(el) {
       const queda = (a, b) => `rotateX(-13deg) rotateY(-17deg) rotateX(${a}deg) rotateY(${b}deg)`, para = queda(x, y);
       cubo.style.transform = para;
       const dura = calmo() ? 0 : DURACAO;
+      parou = Date.now() + dura;
       if (dura) {
         const sinal = Math.random() < 0.5 ? -1 : 1;
         cubo.animate?.([{ transform: queda(x + 1080, y + sinal * 1440) }, { transform: para }], { duration: dura * 0.86, easing: 'cubic-bezier(.16, .62, .3, 1)', fill: 'backwards' });

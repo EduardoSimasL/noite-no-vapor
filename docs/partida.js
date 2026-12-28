@@ -1,9 +1,10 @@
 // Uma sala do ponto de vista deste aparelho.
 //
-// Um celular organiza a partida (o dono): guarda o estado completo, aplica as
+// Um aparelho comanda a partida (o dono): guarda o estado completo, aplica as
 // regras e avisa os outros. Cada um recebe o que é público e, cifrado, só o que
-// é dele. A TV entra como espectadora e nunca recebe segredo. Um segundo celular
-// (a reserva) guarda uma cópia cifrada para assumir se o dono sumir.
+// é dele. Se há TV, é ela que comanda: abre a sala, ou recebe o comando do
+// celular que a abriu. Sem TV, é o celular que criou a sala. Um celular (a
+// reserva) guarda uma cópia cifrada para assumir se o dono sumir.
 import * as R from './regras.js';
 import { pensar } from './robo.js';
 
@@ -18,11 +19,22 @@ export const TEMPOS = {
   ausente: 14000, assumir: 18000, entrar: 12000, vaga: 1800, atraso: 700,
   // Limite de cada etapa quando há mais de uma pessoa jogando.
   rolar: 45000, andar: 45000, palpite: 70000, mostrar: 35000, agir: 45000,
-  semSinal: 6000,
+  semSinal: 6000, passar: 2500,
 };
+
+/** Só passa o comando à TV uma mesa em que todos os celulares entendem isso. */
+const VERSAO = 2;
+/** O que o celular que organiza pode pedir à TV. */
+const ORDENS = ['porRobo', 'tirar', 'comecar', 'voltarParaSala'];
 
 const copiar = (x) => JSON.parse(JSON.stringify(x));
 const maisNovo = (a, b) => a.epoca > b.epoca || (a.epoca === b.epoca && a.seq > b.seq);
+const chaveDoDono = (mesa) => mesa.jogadores.find((j) => j.id === mesa.dono)?.pk ?? mesa.donoPk;
+const donoJoga = (mesa) => mesa.jogadores.some((j) => j.id === mesa.dono);
+/** Duas mesas com o mesmo código: vale a que tem gente; empate, a de menor número. */
+const cede = (minha, outra) => (minha.jogadores.length
+  ? minha.etapa === 'sala' && outra.etapa === 'sala' && outra.jogadores.length > 0 && outra.sala < minha.sala
+  : outra.jogadores.length > 0 || outra.sala < minha.sala);
 
 export class Partida {
   /** memoria: {ler, gravar, apagar}. abrirCanal(codigo, {aoReceber, aoConectar}). */
@@ -35,13 +47,23 @@ export class Partida {
   limpar() {
     Object.assign(this, {
       eu: null, tv: false, codigo: '', mesa: null, completo: null, priv: null, canal: null, conectado: false,
-      acao: null, prazo: null, sinais: {}, tvs: {}, passoVisto: 0, desde: 0, jaEntrei: false,
+      acao: null, ordem: null, prazo: null, sinais: {}, tvs: {}, candidata: null, oferta: null, ordemFeita: null, passoVisto: 0, desde: 0, jaEntrei: false,
       atraso: R.sorteio(this.T.atraso),
     });
     this.fila = Promise.resolve();
   }
 
-  get souDono() { return !!this.eu && this.mesa?.dono === this.eu.id; }
+  get id() { return this.tv ? this.idTv : this.eu?.id; }
+  get souDono() { return !!this.id && this.mesa?.dono === this.id; }
+  /** De quem são os botões da sala: do celular que comanda ou, com a TV no comando, do primeiro da lista. */
+  get organizador() {
+    const m = this.mesa;
+    if (!m) return null;
+    return donoJoga(m) ? m.dono : m.jogadores.find((j) => !j.robo && !j.saiu)?.id ?? null;
+  }
+  get organizo() { return !!this.eu && this.organizador === this.eu.id; }
+  /** Escondida, a TV fica lenta demais para comandar. */
+  get tvPode() { return this.tv && !!this.cofre && !this.escondida; }
   get pub() { return this.mesa?.pub ?? null; }
   get tela() {
     if (!this.eu && !this.tv) return 'inicio';
@@ -58,7 +80,7 @@ export class Partida {
     return p.fase === 'mostrar' ? p.palpite.responde : p.jogadores[p.vez].id;
   }
   presente(id) {
-    return id === this.eu?.id || !this.canal || Date.now() - (this.sinais[id] ?? 0) < this.T.ausente;
+    return id === this.id || !this.canal || Date.now() - (this.sinais[id] ?? 0) < this.T.ausente;
   }
 
   // ---------------------------------------------------------------- entrar
@@ -86,10 +108,16 @@ export class Partida {
   }
 
   /** Esta tela vira a TV da sala. Sem código, ela mesma inventa um. */
-  assistir(codigo = novoCodigo()) {
-    this.tv = true;
-    this.idTv = novoId();
-    this.codigo = codigo;
+  async assistir(codigo = novoCodigo()) {
+    const g = this.memoria?.ler(), volta = g?.v === 3 && g.idTv && g.codigo === codigo && Date.now() - g.quando < 3 * 3600e3;
+    Object.assign(this, { tv: true, idTv: volta ? g.idTv : novoId(), codigo });
+    // Sem cifra a TV só assiste, e um celular comanda.
+    this.cofre = await this.criarCofre(volta ? g.jwk : undefined).catch(() => null);
+    if (this.cofre) this.jwk = await this.cofre.exportar();
+    if (volta && this.cofre) {
+      Object.assign(this, { mesa: g.mesa, completo: g.completo });
+      if (this.mesa.etapa === 'jogo') this.marcarEtapa();
+    }
     this.conectar();
   }
 
@@ -103,8 +131,8 @@ export class Partida {
     this.codigo = codigo;
     this.jaEntrei = true;
     this.mesa = {
-      sala: novoId(), epoca: 1, seq: 0, dono: this.eu.id, reserva: null, etapa: 'sala', partida: 0, tv: false,
-      jogadores: [{ id: this.eu.id, nome: this.eu.nome, quem: R.SUSPEITOS[R.sorteio(R.SUSPEITOS.length)].id, pk: this.cofre.pk }], pub: null,
+      sala: novoId(), epoca: 1, seq: 0, dono: this.id, donoPk: this.cofre.pk, reserva: null, etapa: 'sala', partida: 0, tv: this.tv, expulsos: [],
+      jogadores: this.tv ? [] : [{ id: this.eu.id, nome: this.eu.nome, quem: R.SUSPEITOS[R.sorteio(R.SUSPEITOS.length)].id, pk: this.cofre.pk, ver: VERSAO }], pub: null,
     };
   }
 
@@ -134,17 +162,25 @@ export class Partida {
     const usados = this.mesa.jogadores.filter((j) => j.id !== menos).map((j) => j.quem);
     return R.SUSPEITOS.map((s) => s.id).filter((s) => !usados.includes(s));
   }
+  /** Com a TV no comando, o botão deste celular vira um pedido a ela. */
+  pedir(faz, alvo) {
+    if (!this.organizo) return;
+    this.ordem = { n: novoId(), faz, alvo };
+    this.publicar();
+  }
   porRobo() {
+    if (!this.souDono) return this.pedir('porRobo');
     const m = this.mesa;
-    if (!this.souDono || m.etapa !== 'sala' || m.jogadores.length >= R.MAX_JOGADORES) return;
+    if ( m.etapa !== 'sala' || m.jogadores.length >= R.MAX_JOGADORES) return;
     const livres = this.livres();
     const nome = NOMES_ROBO.find((n) => !m.jogadores.some((j) => j.nome === n));
     m.jogadores.push({ id: novoId(), nome, quem: livres[R.sorteio(livres.length)], robo: true });
     this.mudou();
   }
   tirar(id) {
-    if (!this.souDono || id === this.eu.id || this.mesa.etapa !== 'sala') return;
-    this.expulsos = (this.expulsos ?? new Set()).add(id);
+    if (!this.souDono) return this.pedir('tirar', id);
+    if (id === this.organizador || this.mesa.etapa !== 'sala') return;
+    this.mesa.expulsos = [...this.mesa.expulsos ?? [], id];
     this.mesa.jogadores = this.mesa.jogadores.filter((j) => j.id !== id);
     this.mudou();
   }
@@ -162,8 +198,10 @@ export class Partida {
     return true;
   }
   comecar() {
-    if (!this.souDono) return;
+    if (!this.souDono) return this.pedir('comecar');
     const m = this.mesa;
+    // Dois toques seguidos não recomeçam uma partida em andamento.
+    if ((m.etapa === 'jogo' && m.pub.fase !== 'fim') || !this.humanos()) return;
     m.etapa = 'sala';
     m.jogadores = m.jogadores.filter((j) => !j.saiu);
     while (m.jogadores.length < R.MIN_JOGADORES) this.porRobo();
@@ -173,7 +211,8 @@ export class Partida {
     this.mudou();
   }
   voltarParaSala() {
-    if (!this.souDono) return;
+    if (!this.souDono) return this.pedir('voltarParaSala');
+    if (this.mesa.etapa === 'jogo' && this.pub.fase !== 'fim') return;
     Object.assign(this.mesa, { etapa: 'sala', pub: null });
     this.mesa.jogadores = this.mesa.jogadores.filter((j) => !j.saiu);
     this.mudou();
@@ -183,7 +222,7 @@ export class Partida {
 
   jogar(lance) {
     if (!this.minhaAcao) return;
-    if (this.souDono) {
+    if (this.souDono && !this.passando) {
       if (R.aplicar(this.completo, this.eu.id, lance)) this.mudou();
       return;
     }
@@ -199,18 +238,29 @@ export class Partida {
       m.seq++;
       if (m.etapa === 'jogo') {
         m.pub = R.publico(this.completo);
-        this.priv = R.privado(this.completo, this.eu.id);
+        this.priv = this.eu ? R.privado(this.completo, this.eu.id) : null;
         this.marcarEtapa();
       }
       // Sempre há uma reserva: de preferência alguém presente, senão qualquer pessoa.
-      const gente = m.jogadores.filter((j) => !j.robo && !j.saiu && j.id !== this.eu.id);
+      const gente = m.jogadores.filter((j) => !j.robo && !j.saiu && j.id !== this.id);
       m.reserva = (gente.find((j) => this.presente(j.id)) ?? gente[0])?.id ?? null;
       m.tv = this.haTv();
+      m.paraTv = this.oferecer();
       this.publicar();
     }
     this.guardar();
     this.aoMudar();
   }
+
+  /** A TV que deve receber o comando deste celular, se houver uma pronta. */
+  oferecer() {
+    const c = this.candidata, agora = Date.now();
+    if (this.tv || !c || agora - c.em > this.T.ausente || this.mesa.jogadores.some((j) => !j.robo && !j.saiu && !(j.ver >= VERSAO))) return null;
+    if (this.oferta?.id !== c.id) this.oferta = { id: c.id, desde: agora };
+    return c.id;
+  }
+  /** Enquanto a TV assume, este celular não mexe na partida: ela seguiria de um ponto anterior. */
+  get passando() { return this.souDono && !!this.mesa.paraTv && !!this.oferta && Date.now() - this.oferta.desde < this.T.passar; }
 
   marcarEtapa() {
     if (this.pub.passo === this.passoVisto) return;
@@ -249,8 +299,20 @@ export class Partida {
         return this.mudou();
       }
     }
-    if (m && this.eu && !this.souDono && m.reserva === this.eu.id && this.copia && this.conectado &&
+    // Ninguém respondeu com esse código: a TV abre a sala.
+    if (!m && this.tvPode && this.conectado && agora - this.conectadoEm > this.T.vaga) {
+      this.abrirSala(this.codigo);
+      return this.mudou();
+    }
+    // Na sala de espera só se assume o lugar de uma TV; de um celular, ela fecha com ele.
+    if (m && this.eu && !this.souDono && m.reserva === this.eu.id && (this.copia || (m.etapa === 'sala' && !donoJoga(m))) && this.conectado &&
         agora - (this.sinais[m.dono] ?? 0) > this.T.assumir) return this.assumir();
+    // A TV não chegou a assumir: a jogada que esperava por ela vale aqui.
+    if (this.souDono && this.acao && !this.passando) {
+      const { lance } = this.acao;
+      this.acao = null;
+      this.jogar(lance);
+    }
     // Sem conexão o dono não anda sozinho com a partida: os outros não veriam.
     if (this.souDono && (!this.canal || this.conectado)) this.organizar(agora);
     if (this.canal && agora - (this.ultimoEnvio ?? 0) >= this.T.batida) this.publicar();
@@ -258,11 +320,17 @@ export class Partida {
 
   organizar(agora) {
     const m = this.mesa;
+    if (this.passando) return;
     if (m.etapa === 'sala') {
       const antes = m.jogadores.length;
       m.jogadores = m.jogadores.filter((j) => j.robo || this.presente(j.id));
       if (m.jogadores.length !== antes) this.mudou();
       return;
+    }
+    if (!this.humanos()) {
+      // Todos foram embora: a TV volta a esperar gente.
+      Object.assign(m, { etapa: 'sala', pub: null, jogadores: [] });
+      return this.mudou();
     }
     if (this.haTv() !== m.tv) this.mudou();
     const id = this.quemAge();
@@ -270,8 +338,8 @@ export class Partida {
     const j = m.jogadores.find((x) => x.id === id);
     const passou = agora - this.desde;
     const robo = j.robo || j.saiu;
-    // O robô espera o dado parar na tela antes de andar.
-    const limite = robo ? this.T.robo * (this.pub.fase === 'andar' ? 1.6 : 1) : this.limite() && (this.presente(id) ? this.limite() : this.T.semSinal);
+    // O robô espera todos lerem o número do dado antes de andar.
+    const limite = robo ? this.T.robo * (this.pub.fase === 'andar' ? 2.1 : 1) : this.limite() && (this.presente(id) ? this.limite() : this.T.semSinal);
     if (!limite || passou < limite) return;
     const e = this.completo;
     const lance = pensar(R.publico(e), R.privado(e, id), id, R.sorteio, { acusa: robo });
@@ -282,20 +350,21 @@ export class Partida {
     const m = this.mesa;
     this.completo = this.copia;
     this.copia = null;
-    Object.assign(m, { dono: this.eu.id, epoca: m.epoca + 1, seq: 0 });
+    Object.assign(m, { dono: this.id, donoPk: this.cofre.pk, epoca: m.epoca + 1, seq: 0 });
     this.passoVisto = 0;
-    this.acao = null;
+    this.candidata = this.oferta = this.acao = this.ordem = null;
     this.mudou();
   }
 
-  haTv() { return Object.values(this.tvs).some((t) => Date.now() - t < this.T.ausente); }
+  haTv() { return this.tv || Object.values(this.tvs).some((t) => Date.now() - t < this.T.ausente); }
 
   darPrazo() {
     const agora = Date.now();
     // Quem recarregou ou assumiu ainda não ouviu a TV: vale o que a mesa dizia.
     if (this.mesa?.tv) this.tvs.mesa = agora;
     for (const j of this.mesa?.jogadores ?? []) this.sinais[j.id] = agora;
-    if (this.souDono && this.prazo) { this.desde = agora; this.prazo = agora + this.limite(); }
+    if (this.mesa) this.sinais[this.mesa.dono] = agora;
+    if (this.souDono && this.prazo && this.limite()) { this.desde = agora; this.prazo = agora + this.limite(); }
   }
 
   /** O aplicativo voltou para a frente. */
@@ -310,41 +379,51 @@ export class Partida {
   async publicar() {
     if (!this.canal || !this.conectado) return;
     this.ultimoEnvio = Date.now();
-    if (this.tv) return this.canal.enviar({ v: 1, t: 'tv', de: this.idTv, vaga: !this.mesa });
+    if (this.tv && !this.souDono) {
+      return this.canal.enviar({ v: 1, t: 'tv', de: this.idTv, vaga: !this.mesa, ...(this.tvPode ? { pk: this.cofre.pk } : {}) });
+    }
     const { eu, cofre, canal } = this;
     if (!this.souDono) {
-      const dono = this.mesa?.jogadores.find((j) => j.id === this.mesa.dono);
-      const ficha = { v: 1, t: 'ficha', de: eu.id, nome: eu.nome, quem: eu.quem, pk: cofre.pk };
-      if (this.acao && dono) ficha.acao = await cofre.fechar(dono.pk, this.acao);
+      const dono = this.mesa && chaveDoDono(this.mesa), { acao, ordem } = this;
+      const ficha = { v: 1, t: 'ficha', de: eu.id, nome: eu.nome, quem: eu.quem, pk: cofre.pk, ver: VERSAO };
+      if (acao && dono) ficha.acao = await cofre.fechar(dono, acao);
+      if (ordem && dono) ficha.ordem = await cofre.fechar(dono, ordem);
       return canal.enviar(ficha);
     }
     const vez = this.vezEnvio = (this.vezEnvio ?? 0) + 1;
     const { mesa, completo } = this;
-    const m = { v: 1, t: 'mesa', de: eu.id, ...copiar(mesa), restam: this.prazo ? this.prazo - Date.now() : null };
+    // Um celular com a página antiga não sabe jogar com a TV no comando: `v` 2 faz ele não entrar pela metade.
+    const m = { v: this.tv ? 2 : 1, t: 'mesa', de: this.id, ...copiar(mesa), restam: this.prazo ? this.prazo - Date.now() : null };
     const abertos = [];
-    let copia = null;
+    let copia = null, copiaTv = null;
     if (mesa.etapa === 'jogo') {
       for (const j of mesa.jogadores) {
-        if (!j.robo && !j.saiu && j.id !== eu.id) abertos.push([j, copiar(R.privado(completo, j.id))]);
+        if (!j.robo && !j.saiu && j.id !== this.id) abertos.push([j, copiar(R.privado(completo, j.id))]);
       }
       const r = mesa.jogadores.find((j) => j.id === mesa.reserva);
       if (r) copia = [r.pk, copiar(completo)];
+      if (mesa.paraTv) copiaTv = [this.candidata.pk, copiar(completo)];
     }
     m.priv = Object.fromEntries(await Promise.all(abertos.map(async ([j, p]) => [j.id, await cofre.fechar(j.pk, p)])));
     if (copia) m.copia = await cofre.fechar(...copia);
+    if (copiaTv) m.copiaTv = await cofre.fechar(...copiaTv);
     // Se algo mudou enquanto cifrava, já há uma mensagem mais nova a caminho.
     if (vez === this.vezEnvio && this.canal === canal) canal.enviar(m);
   }
 
   async receber(m) {
-    if (!m || m.v !== 1 || (!this.eu && !this.tv)) return;
+    if (!m || ![1, 2].includes(m.v) || (!this.eu && !this.tv)) return;
     if (m.t === 'mesa') return this.receberMesa(m);
     if (m.t === 'tv') {
-      this.tvVaga = m.vaga;
+      // Uma TV que pode comandar abre ela mesma a sala; as outras esperam um celular.
+      this.tvVaga = m.vaga && !m.pk;
       // Todos anotam a TV, para quem abrir a sala ou assumir já saber dela.
       const nova = !this.tvs[m.de] || m.vaga;
       this.tvs[m.de] = Date.now();
-      if (nova && this.souDono) this.mudou();
+      const pronta = !!m.pk && this.candidata?.id !== m.de;
+      if (m.pk) this.candidata = { id: m.de, pk: m.pk, em: Date.now() };
+      else if (this.candidata?.id === m.de) this.candidata = null;
+      if ((nova || pronta) && this.souDono) this.mudou();
       return;
     }
     if (m.t === 'saiu') return this.receberSaida(m.de);
@@ -358,39 +437,47 @@ export class Partida {
     let a = this.mesa;
     this.sinais[m.de] = Date.now();
     if (a && m.sala !== a.sala) {
-      // Dois celulares abriram a mesma sala ao mesmo tempo: fica a de menor
-      // número, e quem estava na outra entra nela como se chegasse agora.
-      const cedo = a.etapa === 'sala' && m.etapa === 'sala' && m.sala < a.sala;
-      const velha = Date.now() - (this.sinais[a.dono] ?? 0) > this.T.ausente;
-      if (!cedo && !(this.tv && velha)) { if (this.souDono) this.publicar(); return; }
+      // Dois aparelhos abriram a mesma sala ao mesmo tempo: fica uma só, e quem
+      // estava na outra entra nela como se chegasse agora.
+      const velha = !this.souDono && Date.now() - (this.sinais[a.dono] ?? 0) > this.T.ausente;
+      if (!cede(a, m) && !(this.tv && velha)) { if (this.souDono) this.publicar(); return; }
       if (this.eu) Object.assign(this.eu, { quem: null });
       this.jaEntrei = false;
-      this.mesa = a = null;
+      this.mesa = this.completo = a = null;
     } else if (a && !maisNovo(m, a)) {
       // Um antigo dono voltou sem saber que foi substituído.
       if (this.souDono && m.epoca < a.epoca) this.publicar();
       if (m.seq === a.seq && m.epoca === a.epoca && m.restam) this.prazo = Date.now() + m.restam;
       return;
     }
-    const { v, t, de, priv, copia, restam, ...mesa } = m;
+    const { v, t, de, priv, copia, copiaTv, restam, ...mesa } = m;
     if (this.tv) {
       this.mesa = mesa;
+      this.completo = null;
       this.prazo = restam ? Date.now() + restam : null;
+      this.memoria?.apagar();
+      if (mesa.paraTv === this.idTv && this.tvPode) {
+        this.copia = copiaTv ? await this.cofre.abrir(chaveDoDono(mesa), copiaTv) : null;
+        if (this.copia || mesa.etapa === 'sala') return this.assumir();
+      }
       return this.aoMudar();
     }
     const eu = this.eu.id, dentro = mesa.jogadores.some((j) => j.id === eu);
     if (!dentro) {
-      if (this.jaEntrei) return this.encerrar('Você saiu da sala.');
+      const volta = mesa.etapa === 'sala' && !donoJoga(mesa) && !mesa.expulsos?.includes(eu);
+      if (this.jaEntrei && !volta) return this.encerrar('Você saiu da sala.');
+      // Ficou longe e a TV tirou da lista: é só entrar de novo.
+      if (this.jaEntrei) { this.jaEntrei = false; this.mesa = null; }
       if (mesa.etapa === 'jogo') return this.encerrar(`A partida da sala ${this.codigo} já começou.`);
       if (mesa.jogadores.length >= R.MAX_JOGADORES && !mesa.jogadores.some((j) => j.robo)) {
         return this.encerrar(`A sala ${this.codigo} já tem ${R.MAX_JOGADORES} jogadores.`);
       }
     }
-    const pk = mesa.jogadores.find((j) => j.id === de)?.pk;
+    const pk = chaveDoDono(mesa);
     const meu = priv?.[eu] ? await this.cofre.abrir(pk, priv[eu]) : null;
     const guarda = copia && mesa.reserva === eu ? await this.cofre.abrir(pk, copia) : null;
     if (!this.eu) return; // Saí enquanto a mensagem era aberta.
-    const primeira = !this.mesa;
+    const primeira = !this.mesa, trocou = !primeira && this.mesa.dono !== mesa.dono;
     this.mesa = mesa;
     this.completo = null;
     this.copia = guarda;
@@ -398,6 +485,8 @@ export class Partida {
     this.jaEntrei = this.jaEntrei || dentro;
     this.prazo = restam ? Date.now() + restam : null;
     if (this.acao && (!mesa.pub || mesa.pub.passo > this.acao.passo)) this.acao = null;
+    if (!trocou) this.ordem = null;
+    else { this.sinais[mesa.dono] = Date.now(); this.publicar(); } // O novo dono pode não ter visto minha jogada.
     if (primeira) { this.darPrazo(); this.publicar(); }
     this.guardar();
     this.aoMudar();
@@ -406,7 +495,8 @@ export class Partida {
   async receberFicha(m) {
     const mesa = this.mesa, j = mesa.jogadores.find((x) => x.id === m.de);
     if (!j) {
-      if (mesa.etapa !== 'sala' || this.expulsos?.has(m.de)) return this.publicar();
+      if (this.tv && !(m.ver >= VERSAO)) return;
+      if (mesa.etapa !== 'sala' || mesa.expulsos?.includes(m.de)) return this.publicar();
       if (mesa.jogadores.length >= R.MAX_JOGADORES) {
         const k = mesa.jogadores.map((x) => !!x.robo).lastIndexOf(true);
         if (k < 0) return this.publicar();
@@ -414,8 +504,14 @@ export class Partida {
       }
       const livres = this.livres();
       const quem = livres.includes(m.quem) ? m.quem : livres[R.sorteio(livres.length)];
-      mesa.jogadores.push({ id: String(m.de), nome: String(m.nome).slice(0, 14), quem, pk: m.pk });
+      mesa.jogadores.push({ id: String(m.de), nome: String(m.nome).slice(0, 14), quem, pk: m.pk, ver: m.ver });
       return this.mudou();
+    }
+    if (m.ver && j.ver !== m.ver) { j.ver = m.ver; if (this.candidata) this.mudou(); }
+    if (this.passando) return; // Quem mandou repete para a TV.
+    if (m.ordem) {
+      const o = await this.cofre.abrir(j.pk, m.ordem);
+      if (o && ORDENS.includes(o.faz) && this.organizador === j.id && this.ordemFeita !== o.n) { this.ordemFeita = o.n; this[o.faz](o.alvo); }
     }
     if (mesa.etapa === 'sala') { if (this.trocarQuem(m.de, m.quem)) this.mudou(); return; }
     if (!m.acao) return;
@@ -461,7 +557,6 @@ export class Partida {
     this.memoria?.apagar();
     this.limpar();
     this.copia = null;
-    this.expulsos = null;
     this.tvVaga = false;
     this.aviso = aviso;
     this.aoMudar();
@@ -470,9 +565,9 @@ export class Partida {
   // --------------------------------------------------------------- guardar
 
   guardar() {
-    if (!this.eu || !this.mesa) return;
-    const { codigo, eu, jwk, mesa, completo, copia, priv, acao } = this;
-    this.memoria?.gravar({ v: 3, codigo, eu, jwk, mesa, completo, copia, priv, acao, solo: !this.canal, quando: Date.now() });
+    if (!this.mesa || (this.tv && !this.souDono)) return;
+    const { codigo, eu, idTv, jwk, mesa, completo, copia, priv, acao } = this;
+    this.memoria?.gravar({ v: 3, codigo, eu, idTv, jwk, mesa, completo, copia, priv, acao, solo: !this.canal, quando: Date.now() });
   }
 
   /** Volta à partida depois de recarregar a página. */
@@ -482,7 +577,10 @@ export class Partida {
     this.cofre = await this.criarCofre(g.jwk);
     const { codigo, eu, jwk, mesa, completo, copia, priv, acao } = g;
     Object.assign(this, { codigo, eu, jwk, mesa, completo, copia, priv, acao, jaEntrei: true, entrouEm: Date.now() });
-    if (this.souDono && mesa.etapa === 'jogo') this.marcarEtapa();
+    if (this.souDono) {
+      mesa.jogadores.find((j) => j.id === eu.id).ver = VERSAO; // A mesa pode vir de antes de uma atualização.
+      if (mesa.etapa === 'jogo') this.marcarEtapa();
+    }
     if (g.solo) { this.ligarRelogio(); this.aoMudar(); } else this.conectar();
     return true;
   }

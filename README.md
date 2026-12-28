@@ -8,9 +8,10 @@ Nome, história, personagens, tabuleiro e desenhos são originais.
 
 ## Como funciona
 
-- **Sem banco de dados e sem login.** Os aparelhos conversam pelo Realtime do Supabase (só Broadcast), no mesmo projeto do Figurinha Secreta. Nada é gravado no servidor; a partida fica guardada no próprio celular, para voltar se a página recarregar.
-- **Um celular organiza a partida.** Ele sorteia as cartas e aplica as regras. Se sumir, outro assume com uma cópia cifrada.
-- **Segredos cifrados.** Mãos e cartas mostradas só abrem no celular de destino. A TV recebe apenas o que todos podem ver. O celular que organiza e o de reserva guardam a partida inteira na memória: a proteção é para uma mesa de amigos, não para campeonato.
+- **Sem banco de dados e sem login.** Os aparelhos conversam pelo Realtime do Supabase (só Broadcast), no mesmo projeto do Figurinha Secreta. Nada é gravado no servidor; a partida fica guardada no próprio aparelho, para voltar se a página recarregar.
+- **A TV comanda a partida.** Ela abre a sala, sorteia as cartas e aplica as regras; o primeiro celular da lista tem os botões de começar e pôr robô. Quem sair não derruba a sala. Sem TV, comanda o celular que criou a sala. Se quem comanda sumir, um celular assume com uma cópia cifrada, e devolve o comando quando a TV volta.
+- **Som em cada aparelho.** Os efeitos são gerados na hora pelo navegador, e cada tela tem o seu botão de mudo. Na TV é preciso um clique para o navegador liberar o áudio. `testes/sons.html` toca um por um.
+- **Segredos cifrados.** Mãos e cartas mostradas só abrem no celular de destino. A TV mostra apenas o que todos podem ver. Quem comanda (a TV ou um celular) e o celular de reserva guardam a partida inteira na memória: a proteção é para uma mesa de amigos, não para campeonato.
 - **Mesa de 3 a 8.** Faltou gente, entram robôs. Quem sai no meio deixa um robô com as suas cartas.
 
 ## Endereços
@@ -29,13 +30,14 @@ Nome, história, personagens, tabuleiro e desenhos são originais.
 | `docs/tabuleiro.js` | O mapa do barco e as medidas em pé e deitado |
 | `docs/regras.js` | Cartas, vez, palpite, acusação |
 | `docs/robo.js` | Os jogadores automáticos |
-| `docs/partida.js` | A sala, os tempos e a troca de quem organiza |
+| `docs/partida.js` | A sala, os tempos e a troca de quem comanda |
 | `docs/rede.js` | A conexão com o Supabase e a cifra |
 | `docs/arte.js` | Personagens, cartas e peças, em SVG, e a camada do tabuleiro com nomes e toques |
 | `docs/img/` | O barco visto de cima, em pé e deitado. Imagens geradas, não editar à mão |
 | `arte/` | De onde saem as imagens do barco: móveis, luz, água. `npm run desenhar` gera de novo (precisa do Google Chrome e do macOS) |
 | `docs/app.js`, `docs/estilo.css` | Telas do celular e da TV |
 | `docs/dado.js` | O dado 3D e a rolagem |
+| `docs/som.js` | Os efeitos sonoros |
 | `docs/qr.js` | O QR code da sala |
 
 ## Rodar e testar

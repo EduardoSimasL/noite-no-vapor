@@ -7,7 +7,7 @@ import { pensar } from '../docs/robo.js';
 
 const tempos = {
   batida: 60, tique: 15, robo: 1, ausente: 260, assumir: 330, entrar: 500, vaga: 60, atraso: 60,
-  rolar: 5000, andar: 5000, palpite: 5000, mostrar: 5000, agir: 5000, semSinal: 80,
+  rolar: 5000, andar: 5000, palpite: 5000, mostrar: 5000, agir: 5000, semSinal: 80, passar: 100,
 };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 async function ate(f, oque, ms = 6000) {
@@ -58,12 +58,14 @@ test('três celulares e uma TV jogam até o fim, e nada secreto passa às claras
   const ps = await mesaPronta(rede, 3);
   const tv = aparelho(rede);
   tv.assistir(ps[0].codigo);
-  await ate(() => tv.tela === 'sala' && ps.every((p) => p.temTv), 'TV na sala');
+  await ate(() => tv.souDono && ps.every((p) => p.temTv && p.mesa.dono === tv.id), 'a TV assumiu a sala');
+  assert.ok(ps[0].organizo && !ps[1].organizo, 'quem criou continua com os botões');
   ps[0].comecar();
   await ate(() => [...ps, tv].every((p) => p.tela === 'jogo'), 'jogo aberto');
   await ate(() => ps.every((p) => p.priv), 'mãos entregues');
   assert.equal(tv.priv, null);
-  const e = ps[0].completo;
+  const e = tv.completo;
+  assert.equal(ps[0].completo, null);
   for (const p of ps) assert.deepEqual(p.priv.mao, e.maos[p.eu.id]);
   const robos = ps.map(joga);
   const vistasTv = [];
@@ -85,17 +87,17 @@ test('mesa cheia: oito celulares e a TV jogam até o fim, e o nono é avisado', 
   tv.assistir(ps[0].codigo);
   await nono.entrar('Nono', ps[0].codigo);
   await ate(() => /já tem 8 jogadores/.test(nono.aviso), 'aviso de sala cheia');
-  await ate(() => tv.tela === 'sala', 'TV na sala');
+  await ate(() => tv.souDono && ps[0].mesa.dono === tv.id, 'a TV assumiu a sala');
   ps[0].comecar();
   await ate(() => ps.every((p) => p.priv) && tv.tela === 'jogo', 'mãos entregues');
   const robos = ps.map(joga);
   await ate(() => [...ps, tv].every((p) => p.pub?.fase === 'fim'), 'fim em todas as telas', 25000);
   robos.forEach(clearInterval);
-  assert.deepEqual(tv.pub.solucao, ps[0].completo.solucao);
+  assert.deepEqual(ps[0].pub.solucao, tv.completo.solucao);
   [...ps, tv].forEach((p) => p.encerrar());
 });
 
-test('a TV abre primeiro, e o primeiro celular que entra no código dela organiza', async () => {
+test('a TV abre primeiro e comanda; o primeiro celular fica com os botões', async () => {
   const rede = novaRede(), tv = aparelho(rede);
   tv.assistir();
   assert.equal(tv.tela, 'vaga');
@@ -105,7 +107,21 @@ test('a TV abre primeiro, e o primeiro celular que entra no código dela organiz
   await ate(() => [a, b, tv].every((p) => p.tela === 'sala' && p.mesa.jogadores.length === 2), 'os três na mesma sala');
   assert.equal(a.mesa.sala, b.mesa.sala);
   assert.ok(a.temTv && b.temTv, 'os celulares já sabem da TV');
-  assert.equal([a, b].filter((p) => p.souDono).length, 1);
+  assert.ok(tv.souDono && !a.souDono && !b.souDono);
+  const [um, dois] = a.organizo ? [a, b] : [b, a];
+  assert.ok(um.organizo && !dois.organizo);
+  dois.porRobo(); // Sem os botões, não faz nada.
+  um.porRobo();
+  await ate(() => dois.mesa.jogadores.length === 3, 'robô pedido pelo celular');
+  await espera(150);
+  assert.equal(tv.mesa.jogadores.length, 3);
+  um.sair();
+  await ate(() => dois.organizo && dois.mesa.jogadores.length === 2, 'o primeiro saiu, a sala ficou e o botão passou adiante');
+  dois.comecar();
+  dois.comecar();
+  await ate(() => dois.priv && tv.tela === 'jogo', 'partida aberta pelo segundo');
+  await espera(100);
+  assert.equal(tv.mesa.partida, 1, 'dois toques abrem uma partida só');
   [a, b, tv].forEach((p) => p.encerrar());
 });
 
@@ -116,7 +132,9 @@ test('dois celulares abrem a mesma sala no mesmo instante: todos acabam juntos',
     await Promise.all([a.criar('Ana', 'ABCDE'), b.criar('Bia', 'ABCDE'), c.entrar('Caio', 'ABCDE')]);
     const todos = [a, b, c, tv];
     await ate(() => todos.every((p) => p.tela === 'sala' && p.mesa.jogadores.length === 3 && p.mesa.sala === todos[0].mesa.sala), `juntos: ${[a, b, c].map((p) => p.aviso)}`);
-    assert.equal([a, b, c].filter((p) => p.souDono).length, 1);
+    await ate(() => tv.souDono && [a, b, c].every((p) => p.mesa.dono === tv.id), 'a TV comanda');
+    assert.equal([a, b, c].filter((p) => p.souDono).length, 0);
+    assert.equal([a, b, c].filter((p) => p.organizo).length, 1);
     todos.forEach((p) => p.encerrar());
   }
 });
@@ -198,12 +216,12 @@ test('sala: robôs, personagem trocado, código errado, partida em andamento, re
   [a, b2].forEach((p) => p.encerrar());
 });
 
-test('o celular da mesa recarrega e não esquece que a TV está ligada', async () => {
+test('um celular recarrega com a TV no comando e não esquece que a TV está ligada', async () => {
   const rede = novaRede(), dados = {}, memoria = { gravar: (v) => { dados.v = v && JSON.stringify(v); }, ler: () => (dados.v ? JSON.parse(dados.v) : null), apagar: () => { dados.v = null; } };
   const a = aparelho(rede, memoria), tv = aparelho(rede);
   await a.criar('Ana');
   tv.assistir(a.codigo);
-  await ate(() => a.temTv && tv.tela === 'sala', 'TV na sala');
+  await ate(() => tv.souDono && a.mesa.dono === tv.id, 'a TV comanda');
   a.comecar();
   await ate(() => a.priv && tv.tela === 'jogo', 'jogo aberto');
   // Recarregar a página corta tudo de repente, sem despedida e sem apagar nada.
@@ -213,12 +231,109 @@ test('o celular da mesa recarrega e não esquece que a TV está ligada', async (
   const de = aparelho(rede, memoria), visto = [];
   de.aoMudar = () => { if (de.mesa) visto.push(de.temTv); };
   await de.retomar();
-  await ate(() => de.conectado && de.souDono, 'voltou');
+  await ate(() => de.conectado && de.priv, 'voltou');
   await espera(200);
   assert.ok(visto.length > 0 && visto.every(Boolean), `esqueceu a TV: ${visto}`);
   tv.encerrar();
-  await ate(() => !de.temTv, 'percebe quando a TV some de verdade');
+  await ate(() => de.souDono && !de.temTv, 'percebe quando a TV some de verdade, e assume');
   de.encerrar();
+});
+
+/** Memória de um aparelho que sobrevive a recarregar a página. */
+const caixa = () => { const c = { v: null, gravar(v) { c.v = JSON.stringify(v); }, ler: () => (c.v ? JSON.parse(c.v) : null), apagar() { c.v = null; } }; return c; };
+/** Corta tudo de repente, sem despedida e sem apagar nada. */
+const cair = (p, m) => { const v = m?.v; p.encerrar(); if (m) m.v = v; };
+
+test('a TV cai no meio: um celular assume, e devolve o comando quando ela volta', async () => {
+  const rede = novaRede(), tv = aparelho(rede);
+  tv.assistir();
+  const ps = [1, 2, 3].map(() => aparelho(rede));
+  for (const [i, p] of ps.entries()) await p.entrar(`P${i}`, tv.codigo);
+  await ate(() => ps.every((p) => p.tela === 'sala' && p.mesa.jogadores.length === 3), 'todos na sala da TV');
+  ps.find((p) => p.organizo).comecar();
+  await ate(() => ps.every((p) => p.priv), 'mãos');
+  const maos = structuredClone(tv.completo.maos), solucao = { ...tv.completo.solucao };
+  tv.canal.mudo = true;
+  clearInterval(tv.relogio);
+  await ate(() => ps.some((p) => p.souDono), 'um celular assumiu');
+  assert.deepEqual(ps.find((p) => p.souDono).completo.maos, maos);
+  await ate(() => ps.every((p) => !p.temTv), 'todos sabem que a TV caiu');
+  tv.canal.mudo = false;
+  tv.ligarRelogio();
+  await ate(() => tv.souDono && ps.every((p) => p.mesa.dono === tv.id && p.temTv), 'a TV voltou ao comando');
+  assert.deepEqual(tv.completo.maos, maos);
+  const robos = ps.map(joga);
+  await ate(() => [...ps, tv].every((p) => p.pub?.fase === 'fim'), 'fim', 20000);
+  robos.forEach(clearInterval);
+  assert.deepEqual(tv.pub.solucao, solucao);
+  [...ps, tv].forEach((p) => p.encerrar());
+});
+
+test('a TV recarrega a página e continua no comando da mesma partida', async () => {
+  const rede = novaRede(), m = caixa(), tv = aparelho(rede, m), a = aparelho(rede), b = aparelho(rede);
+  tv.assistir();
+  const { codigo } = tv;
+  await a.entrar('Ana', codigo);
+  await b.entrar('Bia', codigo);
+  await ate(() => a.organizo !== b.organizo && a.mesa.jogadores.length === 2 && b.tela === 'sala', 'sala');
+  a.comecar();
+  b.comecar();
+  await ate(() => a.priv && b.priv, 'mãos');
+  const maos = structuredClone(tv.completo.maos), { epoca } = tv.mesa;
+  cair(tv, m);
+  const de = aparelho(rede, m);
+  de.assistir(codigo);
+  await ate(() => de.conectado, 'voltou');
+  assert.ok(de.souDono && de.mesa.epoca === epoca);
+  assert.deepEqual(de.completo.maos, maos);
+  const robos = [a, b].map(joga);
+  await ate(() => [a, b, de].every((p) => p.pub?.fase === 'fim'), 'fim', 20000);
+  robos.forEach(clearInterval);
+  [a, b, de].forEach((p) => p.encerrar());
+});
+
+test('a TV entra com a partida em andamento: assume sem voltar nenhuma jogada', async () => {
+  for (let k = 0; k < 4; k++) {
+    const rede = novaRede(), ps = await mesaPronta(rede, 3), tv = aparelho(rede);
+    ps[0].comecar();
+    await ate(() => ps.every((p) => p.priv), 'mãos');
+    const passos = ps.map(() => 0), voltas = [];
+    ps.forEach((p, i) => { p.aoMudar = () => { if (!p.pub) return; if (p.pub.passo < passos[i]) voltas.push([i, passos[i], p.pub.passo]); passos[i] = p.pub.passo; }; });
+    const robos = ps.map(joga);
+    await espera(20 + 15 * k);
+    tv.assistir(ps[0].codigo);
+    await ate(() => tv.souDono || ps[0].pub.fase === 'fim', 'a TV assumiu');
+    await ate(() => [...ps, tv].every((p) => p.pub?.fase === 'fim'), 'fim', 20000);
+    robos.forEach(clearInterval);
+    assert.deepEqual(voltas, []);
+    [...ps, tv].forEach((p) => p.encerrar());
+  }
+});
+
+test('sala da TV: quem ficou longe entra de novo, quem foi tirado não, e sem ninguém ela espera', async () => {
+  const rede = novaRede(), tv = aparelho(rede), a = aparelho(rede), b = aparelho(rede);
+  tv.assistir();
+  await a.entrar('Ana', tv.codigo);
+  await ate(() => a.tela === 'sala', 'Ana na sala');
+  await b.entrar('Bia', tv.codigo);
+  await ate(() => b.tela === 'sala', 'Bia na sala');
+  assert.ok(a.organizo);
+  b.canal.mudo = true;
+  await ate(() => tv.mesa.jogadores.length === 1, 'Bia sumiu da lista');
+  b.canal.mudo = false;
+  await ate(() => b.tela === 'sala' && tv.mesa.jogadores.length === 2, 'Bia entrou de novo sozinha');
+  a.tirar(b.eu.id);
+  await ate(() => b.tela === 'inicio' && b.aviso === 'Você saiu da sala.', 'Bia foi tirada');
+  await espera(150);
+  assert.equal(tv.mesa.jogadores.length, 1);
+  a.comecar();
+  await ate(() => a.priv && tv.tela === 'jogo', 'jogo contra robôs na TV');
+  a.sair();
+  await ate(() => tv.tela === 'sala' && !tv.mesa.jogadores.length, 'a TV volta a esperar');
+  const c = aparelho(rede);
+  await c.entrar('Caio', tv.codigo);
+  await ate(() => c.tela === 'sala' && c.organizo, 'outra pessoa entra e organiza');
+  [c, tv].forEach((p) => p.encerrar());
 });
 
 test('quem demora não trava a mesa, e o app não acusa por ninguém', async () => {
