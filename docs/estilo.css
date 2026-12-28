@@ -194,6 +194,7 @@ dialog[open] { animation: subir .22s ease-out; }
 .cena .carta { width: 14vw; font-size: 1.7vw; border-width: .25vw; border-radius: 1vw; animation: virar .45s backwards ease-out; }
 .cena .carta:nth-child(2) { animation-delay: .25s; } .cena .carta:nth-child(3) { animation-delay: .5s; }
 .cena .carranca { width: 13vw; }
+.cena.sobrou { gap: 1.4vw; } .cena.sobrou .carranca { width: 8vw; } .cena.sobrou p { max-width: 50vw; }
 @keyframes virar { from { transform: rotateY(90deg) scale(.8); opacity: 0; } }
 .tvsala { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 4vw; padding: 3vw 5vw; font-size: 1.7vw; }
 .tvsala h1 { font-size: 8vw; color: var(--luz); }

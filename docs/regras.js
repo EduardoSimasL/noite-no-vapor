@@ -32,8 +32,6 @@ export const MIN_JOGADORES = 3;
 export const MAX_JOGADORES = SUSPEITOS.length;
 /** Um dado comum. */
 export const FACES = 6;
-/** A cada tantas rodadas o barco para num porto e corre um boato. */
-export const RODADAS_POR_PORTO = 3;
 
 /** Número inteiro de 0 a n-1, sorteado com a fonte segura do aparelho. */
 export function sorteio(n) {
@@ -72,7 +70,7 @@ export function novaPartida(participantes, rnd = sorteio, passo = 1) {
   return {
     jogadores, solucao, maos, mesa, pos,
     vistos: Object.fromEntries(jogadores.map((j) => [j.id, []])),
-    vez: comeca, comeca, rodada: 1, porto: 0, passo,
+    vez: comeca, comeca, rodada: 1, passo,
     fase: 'rolar', dado: null, chamado: {}, palpite: null, andou: null,
     historia: [], vencedor: null,
   };
@@ -192,23 +190,8 @@ function proximo(e) {
   e.fase = 'rolar';
   do {
     e.vez = (e.vez + 1) % e.jogadores.length;
-    if (e.vez === e.comeca) {
-      e.rodada++;
-      if ((e.rodada - 1) % RODADAS_POR_PORTO === 0) parada(e);
-    }
+    if (e.vez === e.comeca) e.rodada++;
   } while (daVez(e).fora);
-}
-
-/** Parada no porto: cada um fica sabendo de uma carta do jogador seguinte. */
-function parada(e) {
-  e.porto++;
-  const n = e.jogadores.length;
-  e.jogadores.forEach((j, i) => {
-    const outro = e.jogadores[(i + 1 + ((e.porto - 1) % (n - 1))) % n];
-    const novas = e.maos[outro.id].filter((c) => !e.vistos[j.id].some((v) => v.carta === c));
-    if (novas.length) ver(e, j.id, novas[sorteio(novas.length)], outro.id);
-  });
-  e.historia.push({ t: 'porto', n: e.porto });
 }
 
 // ------------------------------------------------------------- quem vê o quê
@@ -217,7 +200,7 @@ function parada(e) {
 export function publico(e) {
   return {
     jogadores: e.jogadores.map((j) => ({ ...j, cartas: e.maos[j.id].length })),
-    mesa: e.mesa, pos: e.pos, vez: e.vez, rodada: e.rodada, porto: e.porto, passo: e.passo,
+    mesa: e.mesa, pos: e.pos, vez: e.vez, rodada: e.rodada, passo: e.passo,
     fase: e.fase, dado: e.dado, chamado: e.chamado, palpite: e.palpite, andou: e.andou,
     historia: e.historia.slice(-80), vencedor: e.vencedor,
     ...(e.fase === 'fim' ? { solucao: e.solucao, maos: e.maos } : {}),

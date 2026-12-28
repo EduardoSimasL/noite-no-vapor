@@ -27,7 +27,7 @@ Nome, história, personagens, tabuleiro e desenhos são originais.
 | Arquivo | O que faz |
 |---|---|
 | `docs/tabuleiro.js` | O mapa do barco e as medidas em pé e deitado |
-| `docs/regras.js` | Cartas, vez, palpite, acusação, porto |
+| `docs/regras.js` | Cartas, vez, palpite, acusação |
 | `docs/robo.js` | Os jogadores automáticos |
 | `docs/partida.js` | A sala, os tempos e a troca de quem organiza |
 | `docs/rede.js` | A conexão com o Supabase e a cifra |

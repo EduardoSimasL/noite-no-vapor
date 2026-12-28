@@ -1,5 +1,5 @@
 import { CARRANCA, barco, figura, peao, retrato } from './arte.js';
-import { CARTAS, LUGARES, OBJETOS, SUSPEITOS, TIPOS, carta, MAX_JOGADORES, RODADAS_POR_PORTO } from './regras.js';
+import { CARTAS, LUGARES, OBJETOS, SUSPEITOS, TIPOS, carta, MAX_JOGADORES } from './regras.js';
 import { alcance, ehLugar, medidas, rotas } from './tabuleiro.js';
 import { CanalSupabase, criarCofre } from './rede.js';
 import { Partida, TAMANHO_CODIGO } from './partida.js';
@@ -49,8 +49,11 @@ function resposta(h) {
   return 'Ninguém tinha nenhuma das três!';
 }
 const lista = (ids) => ids.map(nome).join(', ').replace(/, ([^,]*)$/, ' e $1');
+/** Palpites e acusações. Partida começada em versão antiga ainda pode trazer 'porto', que saiu do jogo. */
+const lances = (pub) => pub.historia.filter((h) => h.t !== 'porto');
+/** Por que a partida acabou quando ninguém acertou: todos os outros erraram a acusação. */
+const porqueSobrou = (id) => `Todos os outros acusaram errado e saíram da investigação. ${id === p.eu?.id ? 'Por isso você vence' : 'Quem sobra vence'}, mesmo sem ter descoberto a resposta.`;
 function fala(h) {
-  if (h.t === 'porto') return `<b>Parada no porto.</b> Cada um ouviu um boato sobre uma carta.`;
   if (h.t === 'acusacao') return `<b>${nome(h.de)} acusou:</b> ${fraseTrio(h)}. ${h.certo ? 'Acertou!' : 'Errou e saiu da investigação.'}`;
   return `<b>${nome(h.de)}:</b> ${fraseTrio(h)}.<small>${resposta(h)}</small>`;
 }
@@ -143,21 +146,17 @@ function pintarJogo() {
 
 /** Quantos palpites dos outros chegaram desde a última olhada na lista. */
 function contarNovos(pub) {
-  const chave = `${p.mesa.sala}.${p.mesa.partida}`, total = pub.historia.length;
+  const chave = `${p.mesa.sala}.${p.mesa.partida}`, todos = lances(pub), total = todos.length;
   let lidos = guardado.ler('lidos');
   if (lidos?.chave !== chave || aberta?.nome === 'diario') {
     const n = aberta?.nome === 'diario' ? total : 0;
     if (lidos?.chave !== chave || lidos.n !== n) guardado.gravar('lidos', lidos = { chave, n });
   }
-  const n = pub.historia.slice(lidos.n).filter((h) => h.t !== 'porto' && h.de !== p.eu.id).length, el = $('.novos');
+  const n = todos.slice(lidos.n).filter((h) => h.de !== p.eu.id).length, el = $('.novos');
   el.hidden = !n;
   if (el.textContent !== String(n)) el.textContent = n;
 }
 
-const faltaPorto = (pub) => {
-  const n = RODADAS_POR_PORTO - ((pub.rodada - 1) % RODADAS_POR_PORTO);
-  return `${n} rodada${n > 1 ? 's' : ''}`;
-};
 const segundos = () => (p.prazo && p.pub?.fase !== 'fim' ? Math.max(0, Math.ceil((p.prazo - Date.now()) / 1000)) : null);
 
 function painel(pub, eu, vez, minha, age) {
@@ -168,8 +167,8 @@ function painel(pub, eu, vez, minha, age) {
   if (!minha) {
     const fora = jog(eu).fora ? '<p class="miudo">Você errou a acusação, mas continua mostrando cartas.</p>' : '';
     if (pub.palpite) return `<div class="trio">${figura(pub.palpite.quem)}${figura(pub.palpite.objeto)}${figura(pub.palpite.lugar)}</div><p><b>${nome(pub.palpite.de)}:</b> ${fraseTrio(pub.palpite)}. ${nome(pub.palpite.responde)} vai mostrar uma carta.</p>${fora}`;
-    const h = [...pub.historia].reverse()[0];
-    return `<p><b>${nome(vez.id)}</b> ${fazendo(pub)}.</p>${h ? `<div class="ultimo">${h.t === 'porto' ? '' : trio(h)}<p class="miudo">${fala(h)}</p></div>` : ''}${fora}`;
+    const h = lances(pub).pop();
+    return `<p><b>${nome(vez.id)}</b> ${fazendo(pub)}.</p>${h ? `<div class="ultimo">${trio(h)}<p class="miudo">${fala(h)}</p></div>` : ''}${fora}`;
   }
   const onde = pub.pos[vez.quem];
   switch (pub.fase) {
@@ -183,7 +182,7 @@ function painel(pub, eu, vez, minha, age) {
     case 'palpite': return `<p>Você está ${carta(onde).em}.</p><div class="linha"><button class="bt" data-faz="passar">Só olhar</button><button class="bt forte" data-faz="palpite">Dar um palpite</button></div>`;
     case 'mostrar': return `<p>${nome(pub.palpite.responde)} está escolhendo uma carta para mostrar a você.</p>`;
     default: {
-      const h = [...pub.historia].reverse()[0], u = p.priv?.ultima;
+      const h = lances(pub).pop(), u = p.priv?.ultima;
       const meu = h?.t === 'palpite' && h.de === eu && pub.dado !== undefined ? h : null;
       const diz = meu ? (meu.mostrou ? `${nome(meu.mostrou)} mostrou <b>${u && u.de === meu.mostrou ? carta(u.carta).nome : 'uma carta'}</b> a você.` : '<b>Ninguém tinha nenhuma das três!</b>') : 'Nada mais a fazer aqui.';
       return `<p>${diz}</p><div class="linha"><button class="bt" data-faz="acusar">Acusar</button><button class="bt forte" data-faz="passar">Encerrar a vez</button></div>`;
@@ -302,7 +301,7 @@ const FOLHAS = {
   caderno: () => `<h2>Caderno</h2><p class="miudo">O que é certo já vem marcado. Toque para anotar o resto: ✗ não tem, ? talvez, ✓ tem. Toque no nome para destacar.</p><div style="margin:0 -14px">${caderno()}</div>${fecho}`,
   mao: () => `<h2>Minhas cartas</h2><div class="cartas">${p.priv.mao.map((c) => cartao(c)).join('')}</div>${p.pub.mesa.length ? `<h3>Abertas na mesa</h3><div class="cartas">${p.pub.mesa.map((c) => cartao(c)).join('')}</div>` : ''}
     ${p.priv.vistos.length ? `<h3>Cartas que você viu</h3><div class="cartas">${p.priv.vistos.map((v) => cartao(v.carta, { sei: nome(v.de) })).join('')}</div>` : ''}${fecho}`,
-  diario: () => `<h2>Palpites</h2>${p.pub.historia.length ? `<ul class="diario">${[...p.pub.historia].reverse().map((h) => `<li>${h.t === 'porto' ? '' : trio(h)}<div>${fala(h)}</div></li>`).join('')}</ul>` : '<p>Ninguém deu palpite ainda.</p>'}${fecho}`,
+  diario: () => `<h2>Palpites</h2>${lances(p.pub).length ? `<ul class="diario">${lances(p.pub).reverse().map((h) => `<li>${trio(h)}<div>${fala(h)}</div></li>`).join('')}</ul>` : '<p>Ninguém deu palpite ainda.</p>'}${fecho}`,
   palpite: () => {
     const onde = p.pub.pos[p.pub.jogadores[p.pub.vez].quem], pronto = aberta.quem && aberta.objeto;
     return `<h2>${carta(onde).em[0].toUpperCase() + carta(onde).em.slice(1)}</h2><p>Quem levou a carranca, e com o quê?</p>${escolha('quem')}${escolha('objeto')}
@@ -314,15 +313,15 @@ const FOLHAS = {
       <div class="preso linha"><button class="bt" data-faz="fechar">Voltar</button><button class="bt forte" data-faz="mandaracusacao" ${pronto ? '' : 'disabled'}>${aberta.certeza ? 'Confirmar acusação' : 'Acusar'}</button></div>`;
   },
   mostrar: () => { const h = p.pub.palpite; return `<h2>${nome(h.de)} pergunta</h2><p>${fraseTrio(h)}? Toque na carta que só ${nome(h.de)} vai ver.</p><div class="cartas">${p.priv.mostrar.map((c) => cartao(c, { faz: 'mostrarcarta' })).join('')}</div>`; },
-  vista: () => `<h2>${aberta.porto ? 'Boato no porto' : `${nome(aberta.de)} mostrou`}</h2>${cartao(aberta.carta, { classe: 'unica' })}<p>${aberta.porto ? `Contaram que esta carta está com ${nome(aberta.de)}.` : 'Só você viu.'} Já marquei no seu caderno.</p><button class="bt forte" data-faz="fechar">Entendi</button>`,
+  vista: () => `<h2>${nome(aberta.de)} mostrou</h2>${cartao(aberta.carta, { classe: 'unica' })}<p>Só você viu. Já marquei no seu caderno.</p><button class="bt forte" data-faz="fechar">Entendi</button>`,
   menu: () => `<h2>Menu</h2>${p.canal ? `<p>Sala <b>${p.codigo}</b></p><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button>` : ''}<button class="bt" data-faz="regras">Como se joga</button><button class="bt" data-faz="sair">Sair da partida</button>${fecho}`,
   sair: () => `<h2>Sair da partida?</h2><p>Um robô fica com as suas cartas, e você não volta para esta partida.</p><div class="linha"><button class="bt" data-faz="fechar">Ficar</button><button class="bt forte" data-faz="sairmesmo">Sair</button></div>`,
   codigo: () => `<h2>Entrar na sala</h2><label class="campo"><span style="color:inherit">Código de ${TAMANHO_CODIGO} letras</span><input id="codigo" class="codigo" maxlength="${TAMANHO_CODIGO}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label><button class="bt forte" data-faz="${aberta.tv ? 'tvcodigo' : 'entrarcodigo'}">${aberta.tv ? 'Mostrar esta sala' : 'Entrar'}</button>`,
   ajudatv: () => `<h2>Tabuleiro na TV</h2><p>No navegador da TV ou do computador ligado a ela, abra:</p><p style="font-size:19px;overflow-wrap:anywhere"><b>${esc(base.replace(/^https?:\/\//, ''))}?tv</b></p><p>Toque em <b>Já tenho uma sala</b> e digite <b>${p.codigo}</b>. A TV mostra só o que todos podem ver: suas cartas e seu caderno ficam no celular.</p>${fecho}`,
   regras: () => `<h2>Como se joga</h2><p>Uma pessoa, um objeto e um cômodo estão no envelope. As outras ${CARTAS.length - 3} cartas foram distribuídas. Quem descobrir as três do envelope vence.</p>
-    <ol><li><b>Role o dado</b> e ande até o número que sair. Entrar num cômodo encerra o movimento.</li><li><b>Dê um palpite:</b> uma pessoa e um objeto, no cômodo em que você está. A pessoa citada vai para lá.</li><li>Na ordem da mesa, o primeiro que tiver uma das três cartas <b>mostra uma só para você</b>. Se ninguém tiver, é uma pista e tanto.</li><li>Quem foi chamado a um cômodo pode investigar ali na próxima vez, sem rolar o dado.</li><li>A cada ${RODADAS_POR_PORTO} rodadas o barco <b>para num porto</b>, e cada um ouve um boato: uma carta de outro jogador.</li><li><b>Acuse</b> na sua vez, de qualquer lugar. Se errar, você sai da investigação, mas continua mostrando cartas.</li></ol>${fecho}`,
+    <ol><li><b>Role o dado</b> e ande até o número que sair. Entrar num cômodo encerra o movimento.</li><li><b>Dê um palpite:</b> uma pessoa e um objeto, no cômodo em que você está. A pessoa citada vai para lá.</li><li>Na ordem da mesa, o primeiro que tiver uma das três cartas <b>mostra uma só para você</b>. Se ninguém tiver, é uma pista e tanto.</li><li>Quem foi chamado a um cômodo pode investigar ali na próxima vez, sem rolar o dado.</li><li><b>Acuse</b> na sua vez, de qualquer lugar. Se errar, você sai da investigação, mas continua mostrando cartas. Se todos os outros errarem, quem sobrar vence.</li></ol>${fecho}`,
   fim: () => { const pub = p.pub, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), eu = pub.vencedor === p.eu.id;
-    return `<h2>${certo ? (eu ? 'Você resolveu o caso!' : `${nome(pub.vencedor)} resolveu o caso`) : (eu ? 'Só sobrou você!' : `Só sobrou ${nome(pub.vencedor)}`)}</h2><p>Foi ${fraseTrio(pub.solucao)}.</p><div class="cartas">${[pub.solucao.quem, pub.solucao.objeto, pub.solucao.lugar].map((c) => cartao(c)).join('')}</div>
+    return `<h2>${certo ? (eu ? 'Você resolveu o caso!' : `${nome(pub.vencedor)} resolveu o caso`) : (eu ? 'Só sobrou você!' : `Só sobrou ${nome(pub.vencedor)}`)}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<p>Foi ${fraseTrio(pub.solucao)}.</p><div class="cartas">${[pub.solucao.quem, pub.solucao.objeto, pub.solucao.lugar].map((c) => cartao(c)).join('')}</div>
     ${p.souDono ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}` : '<p>Quem organiza a sala pode começar outra.</p>'}<button class="bt leve" data-faz="sairmesmo">Sair</button>`; },
 };
 const fecho = '<button class="bt" data-faz="fechar">Fechar</button>';
@@ -356,7 +355,7 @@ function folhasSozinhas(pub, eu, age) {
   const u = p.priv?.ultima, chave = u ? `${u.passo}` : '';
   if (u && visto.ultima !== chave) {
     visto.ultima = chave;
-    abrir('vista', { carta: u.carta, de: u.de, porto: pub.historia[pub.historia.length - 1]?.t === 'porto' });
+    abrir('vista', { carta: u.carta, de: u.de });
     return;
   }
   if (pub.fase === 'fim') { if (!visto.fim) { visto.fim = true; setTimeout(() => p.pub?.fase === 'fim' && abrir('fim'), 900); } return; }
@@ -388,25 +387,24 @@ function pintarTv() {
   if (i && falta !== null) i.style.width = `${Math.min(100, (falta / total) * 100)}%`;
   $('.mesa').classList.toggle('cheia8', pub.jogadores.length > 6);
   poe($('.mesa'), pub.jogadores.map((j) => `<li class="${j.id === age ? 'davez' : ''} ${j.fora ? 'fora' : ''}">${retrato(j.quem)}<div><b>${esc(j.nome)}</b><small>${j.fora ? 'Só mostra cartas' : `${j.cartas} cartas`}</small></div></li>`).join(''));
-  poe($('.pe'), `<span>Rodada ${pub.rodada}, porto em ${faltaPorto(pub)}</span><span>Sala <b>${p.codigo}</b></span>`);
+  poe($('.pe'), `<span>Rodada ${pub.rodada}</span><span>Sala <b>${p.codigo}</b></span>`);
   pintarPeoes($('.palcao .barco'), medidas(true));
   pintarCena(pub);
 }
 
-/** Momentos que param a mesa: acusação, porto e fim. Palpite fica no celular. */
+/** Momentos que param a mesa: acusação errada e fim. Palpite fica no celular. */
 function pintarCena(pub) {
   const partida = `${p.mesa.sala}.${p.mesa.partida}`;
-  const grandes = pub.historia.filter((h) => h.t !== 'palpite'), h = grandes[grandes.length - 1], n = grandes.length;
+  const grandes = pub.historia.filter((h) => h.t === 'acusacao'), h = grandes[grandes.length - 1], n = grandes.length;
   if (cena?.partida !== partida) cena = { partida, n, ate: 0, html: '' };
   if (pub.fase === 'fim') {
     const certo = h?.t === 'acusacao' && h.certo, s = pub.solucao;
-    cena.html = `<div class="cena"><div class="carranca">${CARRANCA}</div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2><div class="tres">${[s.quem, s.objeto, s.lugar].map((c) => cartao(c)).join('')}</div><p>Foi ${fraseTrio(s)}.</p></div>`;
+    cena.html = `<div class="cena ${certo ? '' : 'sobrou'}"><div class="carranca">${CARRANCA}</div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${[s.quem, s.objeto, s.lugar].map((c) => cartao(c)).join('')}</div><p>Foi ${fraseTrio(s)}.</p></div>`;
     cena.ate = Infinity;
   } else if (n !== cena.n) {
     cena.n = n;
     cena.ate = Date.now() + 3500;
-    cena.html = h.t === 'porto' ? '<div class="cena"><h2>Parada no porto</h2><p>Olhem o celular: cada um ouviu um boato.</p></div>'
-      : `<div class="cena"><h2>${nome(h.de)} acusou e errou</h2><p>Sai da investigação, mas continua mostrando cartas.</p></div>`;
+    cena.html = `<div class="cena"><h2>${nome(h.de)} acusou e errou</h2><p>Sai da investigação, mas continua mostrando cartas.</p></div>`;
   }
   poe($('.cenas'), Date.now() < cena.ate ? cena.html : '');
 }

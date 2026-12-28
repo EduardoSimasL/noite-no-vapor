@@ -39,7 +39,7 @@ test('cartas: 19 na mão ou na mesa, 3 no envelope, nenhuma repetida', () => {
 
 for (let n = 3; n <= R.MAX_JOGADORES; n++) {
   test(`partidas inteiras de robôs, mesa de ${n}: sempre acabam, dedução nunca contradiz a verdade`, () => {
-    let turnos = 0, palpites = 0, portos = 0, erradas = 0;
+    let turnos = 0, palpites = 0, erradas = 0;
     const N = 400, vit = {};
     for (let k = 0; k < N; k++) {
       const e = R.novaPartida(mesa(n));
@@ -54,12 +54,12 @@ for (let n = 3; n <= R.MAX_JOGADORES; n++) {
         assert.equal(e.passo, antes + 1);
         assert.ok(++lances < 3000, 'não acaba');
       }
-      turnos += e.rodada; palpites += e.historia.filter((h) => h.t === 'palpite').length; portos += e.porto;
+      turnos += e.rodada; palpites += e.historia.filter((h) => h.t === 'palpite').length;
       erradas += e.historia.filter((h) => h.t === 'acusacao' && !h.certo).length;
       vit[e.vencedor] = (vit[e.vencedor] ?? 0) + 1;
     }
     assert.equal(erradas, 0);
-    console.log(`${n} jogadores: ${(turnos / N).toFixed(1)} rodadas, ${(palpites / N).toFixed(1)} palpites, ${(portos / N).toFixed(1)} portos; vitórias ${Object.values(vit).join('/')}`);
+    console.log(`${n} jogadores: ${(turnos / N).toFixed(1)} rodadas, ${(palpites / N).toFixed(1)} palpites; vitórias ${Object.values(vit).join('/')}`);
   });
 }
 
