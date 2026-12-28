@@ -1,7 +1,7 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sons do Noite no Vapor</title>
 <link rel="stylesheet" href="../docs/estilo.css">
 <style>body{padding:20px;overflow:auto}main{max-width:460px;margin:auto;display:grid;gap:10px}h1{font-size:38px}</style>
-<main><h1>Sons do jogo</h1><p>Toque para ouvir cada um.</p></main>
+<main><h1>Sons do jogo</h1><p>Toque para ouvir cada um.</p><p id="estado" role="status"></p></main>
 <script type="module">
 import { SONS, criarSom } from '../docs/som.js';
 const som = criarSom({ aoMudar() {} }), main = document.querySelector('main');
@@ -13,4 +13,13 @@ for (const nome in SONS) {
   b.onclick = () => { som.acordar(); setTimeout(() => som.tocar(nome), som.pronto ? 0 : 150); };
   main.append(b);
 }
+// No iPhone, "playback" é o que faz o som tocar com o silencioso ligado.
+const mudo = document.createElement('button'), estado = document.querySelector('#estado');
+mudo.className = 'bt claro';
+mudo.onclick = () => { som.mudo = !som.mudo; };
+main.prepend(mudo);
+setInterval(() => {
+  mudo.textContent = som.mudo ? 'Ligar o som' : 'Desligar o som';
+  estado.textContent = `Áudio ${som.pronto ? 'pronto' : 'parado'}; sessão ${navigator.audioSession?.type ?? 'não existe'}`;
+}, 300);
 </script></html>

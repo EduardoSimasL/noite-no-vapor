@@ -104,13 +104,19 @@ export function montar(ctx) {
 export function criarSom({ mudo = false, aoMudar }) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   let ctx = null, mesa = null;
+  // No iPhone, som de página obedece à chave do silencioso, a não ser que ela se
+  // declare "playback", como um vídeo. Isso pausa a música de outro aplicativo;
+  // por isso, com o jogo mudo, volta a "ambient", que convive com ela.
+  const sessao = navigator.audioSession;
+  const declarar = () => { try { if (sessao) sessao.type = mudo ? 'ambient' : 'playback'; } catch { /* fica como o aparelho quiser */ } };
   const som = {
     get mudo() { return mudo; },
-    set mudo(v) { mudo = v; if (mesa) mesa.volume.gain.setTargetAtTime(v ? 0 : 1, ctx.currentTime, 0.02); },
+    set mudo(v) { mudo = v; declarar(); if (mesa) mesa.volume.gain.setTargetAtTime(v ? 0 : 1, ctx.currentTime, 0.02); },
     get pronto() { return !!ctx && ctx.state === 'running'; },
     acordar() {
       if (!Ctx || som.pronto) return;
       if (!ctx) {
+        declarar();
         ctx = new Ctx();
         mesa = montar(ctx);
         mesa.volume.gain.value = mudo ? 0 : 1;
@@ -124,5 +130,12 @@ export function criarSom({ mudo = false, aoMudar }) {
   };
   // No iPhone vale o fim do toque; no computador, o clique; na TV, o controle.
   for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(e, som.acordar, true);
+  // Declarado assim, o iPhone deixaria o jogo tocar com a tela bloqueada ou em
+  // outro aplicativo. Fora da tela, ele se cala.
+  if (sessao) {
+    document.addEventListener('visibilitychange', () => {
+      if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+    });
+  }
   return som;
 }
