@@ -162,7 +162,7 @@ const segundos = () => (p.prazo && p.pub?.fase !== 'fim' ? Math.max(0, Math.ceil
 
 function painel(pub, eu, vez, minha, age) {
   if (pub.fase === 'fim') return `<button class="bt forte" data-faz="verfim">Ver a solução</button>`;
-  if (minha && (rolando() || dado?.sacudindo || p.acao?.lance.t === 'rolar')) return `<p style="text-align:center">${p.temTv ? 'Olhe a TV: o dado está rolando…' : 'Rolando o dado…'}</p>`;
+  if (minha && (rolando() || dado?.sacudindo || p.acao?.lance.t === 'rolar')) return `<p style="text-align:center">Rolando o dado…</p>`;
   if (p.acao) return '<p>Enviando sua jogada…</p>';
   if (age === eu && pub.fase === 'mostrar') return `<p>${nome(pub.palpite.de)} quer ver uma carta sua.</p><button class="bt forte" data-faz="mostrar">Escolher a carta</button>`;
   if (!minha) {
@@ -197,8 +197,8 @@ let dado = null, rolagem = null, rolandoAte = 0;
 const rolando = () => Date.now() < rolandoAte;
 
 /**
- * Rola o dado uma vez por jogada. Com a TV ligada ele rola só nela, para todos
- * verem; o celular espera ele parar e mostra o número no painel.
+ * Rola o dado uma vez por jogada, em todas as telas: na TV, se houver, e em
+ * cada celular, para quem não está vendo a TV.
  */
 function verDado(pub, minha) {
   const chave = `${p.mesa.sala}.${p.mesa.partida}.${pub.passo}`;
@@ -212,7 +212,6 @@ function verDado(pub, minha) {
   }
   rolandoAte = Date.now() + DURACAO;
   setTimeout(pintar, DURACAO + 20);
-  if (p.temTv && !p.tv) return;
   if (cena) cena.ate = 0;
   dado.cair(pub.dado, `${minha ? 'Você' : nome(pub.jogadores[pub.vez].id)} tirou ${pub.dado}`, minha);
 }
@@ -493,7 +492,7 @@ const FAZ = {
   sair: () => (p.tela === 'jogo' && p.pub.fase !== 'fim' ? abrir('sair') : FAZ.sairmesmo()),
   sairmesmo: () => { fechar(); p.sair(); if (url.has('sala')) { history.replaceState(null, '', base); url.delete('sala'); telaAtual = ''; app._html = null; pintar(); } },
   trocarvista: () => { verBarco = !mostraBarco(); pintar(); },
-  fechar, rolar: () => { if (!p.temTv) dado?.sacudir(); jogar({ t: 'rolar' }); }, ficar: () => jogar({ t: 'ficar' }), passar: () => jogar({ t: 'passar' }),
+  fechar, rolar: () => { dado?.sacudir(); jogar({ t: 'rolar' }); }, ficar: () => jogar({ t: 'ficar' }), passar: () => jogar({ t: 'passar' }),
   palpite: () => abrir('palpite'), acusar: () => abrir('acusar'), mostrar: () => abrir('mostrar'), verfim: () => abrir('fim'),
   caderno: () => abrir('caderno'), mao: () => abrir('mao'), diario: () => { abrir('diario'); contarNovos(p.pub); }, menu: () => abrir('menu'), regras: () => abrir('regras'), ajudatv: () => abrir('ajudatv'),
   'escolher.quem': (d) => { aberta.quem = d.id; aberta.certeza = false; pintarFolha(); },
