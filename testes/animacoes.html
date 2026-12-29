@@ -85,7 +85,7 @@ const CENAS = [
     await nova(p, undefined, true);
     await contou();
   }],
-  ['Palpite', 'Na TV: o personagem fala o palpite, as cartas viram junto, e a mesa responde.', async (p) => {
+  ['Palpite', 'Na TV: o narrador conta o palpite, as cartas viram junto, e a mesa responde.', async (p) => {
     olhar('#tv');
     await palpite(p, (e, minhas) => ({ quem: R.SUSPEITOS.find((s) => s.id !== e.solucao.quem && !minhas.includes(s.id)).id, objeto: e.solucao.objeto }));
     await contou(0);
@@ -97,7 +97,7 @@ const CENAS = [
     await palpite(p, (e) => ({ quem: e.solucao.quem, objeto: e.solucao.objeto }));
     await contou();
   }],
-  ['Caras', 'No celular você toca numa cara, e ela sobe na TV em cima da sua peça.', async (p) => {
+  ['Caras', 'No celular você toca numa cara, e ela sobe na TV e em todos os celulares.', async (p) => {
     olhar('#tv');
     await nova(p);
     for (const c of ['riso', 'duvida', 'mentira', 'raiva', 'choro', 'susto']) {

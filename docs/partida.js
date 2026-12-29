@@ -407,7 +407,7 @@ export class Partida {
     if (!id) return;
     const j = m.jogadores.find((x) => x.id === id);
     const passou = agora - this.desde;
-    const robo = j.robo || j.saiu;
+    const robo = !!(j.robo || j.saiu); // Vazio seria lido por `pensar` como licença para acusar.
     const limite = robo ? this.T.robo * this.calma() : this.limite() && (this.presente(id) ? this.limite() : this.T.semSinal);
     if (!limite || passou < limite) return;
     const e = this.completo;

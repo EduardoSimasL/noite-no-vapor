@@ -257,7 +257,7 @@ function verDado(pub, minha) {
   }
   rolandoAte = Date.now() + DURACAO;
   setTimeout(pintar, DURACAO + 20);
-  if (p.tv) { palco.abrirCaminho(); voz.falar('narrador', `dado.${pub.dado}`, DURACAO / 1000); }
+  if (p.tv) { palco.abrirCaminho(); voz.falar(`dado.${pub.dado}`, DURACAO / 1000); }
   som.tocar('dado');
   dado.cair(pub.dado, `${minha ? 'Você' : nome(pub.jogadores[pub.vez].id)} tirou ${pub.dado}`, minha);
 }
@@ -509,45 +509,45 @@ const palco = criarPalco({
 const quemE = (id) => jog(id).quem;
 const autor = (id) => `<div class="autor">${retrato(quemE(id))}<div><b>${nome(id)}</b><small>${carta(quemE(id)).nome}, ${carta(quemE(id)).papel}</small></div></div>`;
 const tresNaMesa = (h) => `<div class="tres">${[h.quem, h.objeto, h.lugar].map((c, i) => cartaVirando(c, { espera: 0, em: i + 1 })).join('')}</div>`;
-/** As falas de cada pessoa se revezam. */
+/** Falas com duas versões se revezam. */
 let revezo = 0;
 const reveza = () => (revezo = 1 - revezo);
 
 const CENAS = {
   caso: () => ({ t: 'caso', html: `<div class="cena abertura"><p class="etiqueta">Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</p><div class="item">${CASO.arte}</div><h2 data-em="1">${CASO.titulo}</h2><p data-em="1">${CASO.conta}</p><p class="pergunta" data-em="2">${CASO.pergunta}</p></div>`,
-    batidas: [{ som: 'apito', dura: 1.7 }, { fala: ['narrador', p.mesa.noite?.partidas ? 'outra' : 'caso'], pausa: 0.2 }, { fala: ['narrador', 'pergunta'], pausa: 0.7 }] }),
+    batidas: [{ som: 'apito', dura: 1.7 }, { fala: p.mesa.noite?.partidas ? 'outra' : 'caso', pausa: 0.2 }, { fala: 'pergunta', pausa: 0.7 }] }),
   vez() {
     const j = p.pub.jogadores[p.pub.vez];
-    return { t: 'vez', leve: true, html: `<div class="faixa">${retrato(j.quem)}<h2>Vez de ${nome(j.id)}</h2></div>`, batidas: [{ som: 'virou', dura: 0.45 }, { fala: ['narrador', `vez.${j.quem}.${reveza()}`], pausa: 0.9 }] };
+    return { t: 'vez', leve: true, html: `<div class="faixa">${retrato(j.quem)}<h2>Vez de ${nome(j.id)}</h2></div>`, batidas: [{ som: 'virou', dura: 0.45 }, { fala: `vez.${j.quem}.${reveza()}`, pausa: 0.9 }] };
   },
   palpite(h) {
     const q = quemE(h.de), quem = h.responde ?? h.mostrou, v = reveza(), n = h.passaram.length;
     return { t: 'palpite', fica: !!quem, html: `<div class="cena palpite">${autor(h.de)}${tresNaMesa(h)}
       <ul class="respostas">${h.passaram.map((id, i) => `<li data-em="${4 + i}">${retrato(quemE(id))}<small>não tem</small></li>`).join('')}${quem ? `<li class="tem" data-em="${4 + n}">${retrato(quemE(quem))}<small>tem!</small></li>` : ''}</ul>
       <h2 data-em="${4 + n}" class="${quem ? '' : 'nada'}">${quem ? `${nome(quem)} vai mostrar uma carta` : 'Ninguém tinha nenhuma!'}</h2></div>`,
-    batidas: [{ som: 'palpite', dura: 0.7 }, { fala: [q, `acho.${h.quem}.${v}`], pausa: 0.1 }, { fala: [q, `com.${h.objeto}`], pausa: 0.1 }, { fala: [q, `em.${h.lugar}`], pausa: 0.6 },
+    batidas: [{ som: 'palpite', espera: 0.6, fala: `acha.${q}`, pausa: 0.25 }, { fala: `quem.${h.quem}`, pausa: 0.1 }, { fala: `com.${h.objeto}`, pausa: 0.1 }, { fala: `em.${h.lugar}`, pausa: 0.6 },
       ...h.passaram.map(() => ({ som: 'passou', dura: 0.55 })),
-      quem ? { fala: ['narrador', `mostre.${quemE(quem)}`], dura: 1.5 } : { som: 'ninguem', espera: 0.7, fala: ['narrador', `ninguem.${v}`], pausa: 1.2 }] };
+      quem ? { fala: `mostre.${quemE(quem)}`, dura: 1.5 } : { som: 'ninguem', espera: 0.7, fala: `ninguem.${v}`, pausa: 1.2 }] };
   },
   mostrou: (h) => ({ t: 'mostrou', html: `<div class="cena mostrou"><div class="troca">${retrato(quemE(h.mostrou))}<div class="passando"><div class="verso">${CARRANCA}</div></div>${retrato(quemE(h.de))}</div><h2>${nome(h.mostrou)} mostrou uma carta</h2><p>Só ${nome(h.de)} viu qual.</p></div>`,
-    batidas: [{ som: 'carta', espera: 0.3, fala: ['narrador', `mostrou.${quemE(h.mostrou)}`], dura: 1.8, pausa: 0.7 }] }),
+    batidas: [{ som: 'carta', espera: 0.3, fala: `mostrou.${quemE(h.mostrou)}`, dura: 1.8, pausa: 0.7 }] }),
   acusacao(h) {
     const q = quemE(h.de);
     return { t: 'acusacao', html: `<div class="cena palpite acusa"><p class="etiqueta">Acusação</p>${autor(h.de)}${tresNaMesa(h)}<h2 data-em="4">${h.certo ? '' : 'Errou!'}</h2><p data-em="4">${h.certo ? '' : 'Sai da investigação, mas continua mostrando cartas.'}</p></div>`,
-      batidas: [{ som: 'palpite', espera: 0.5, fala: ['narrador', `acusa.${q}`], pausa: 0.2 }, { fala: [q, `acuso.${h.quem}`], pausa: 0.1 }, { fala: [q, `com.${h.objeto}`], pausa: 0.1 }, { fala: [q, `em.${h.lugar}`], pausa: 1.3 },
-        ...(h.certo ? [] : [{ som: 'erro', espera: 1.5, fala: ['narrador', `errou.${q}`], pausa: 0.8, faz() { $('.cena.acusa')?.classList.add('errou'); tremer($('.palcao')); } }])] };
+      batidas: [{ som: 'palpite', espera: 0.5, fala: `acusa.${q}`, pausa: 0.2 }, { fala: `acusou.${q}.${h.quem}`, pausa: 0.1 }, { fala: `com.${h.objeto}`, pausa: 0.1 }, { fala: `em.${h.lugar}`, pausa: 1.3 },
+        ...(h.certo ? [] : [{ som: 'erro', espera: 1.5, fala: `errou.${q}`, pausa: 0.8, faz() { $('.cena.acusa')?.classList.add('errou'); tremer($('.palcao')); } }])] };
   },
   fim() {
     const { pub } = p, s = pub.solucao, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), q = quemE(pub.vencedor);
     return { t: 'fim', fica: true, html: `<div class="cena final ${certo ? '' : 'sobrou'}"><div class="caixa">${ENVELOPE}<div class="carranca">${CASO.arte}</div></div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${tresCartas(s, true)}</div>${historia(s)}${p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Jogar de novo</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button>${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}</div>` : ''}</div>`,
-      batidas: [{ fala: ['narrador', 'envelope'], dura: REVELA, faz(corrido) { if (!corrido) for (const x of CARTAS_SAEM) som.tocar('carta', x); } },
+      batidas: [{ fala: 'envelope', dura: REVELA, faz(corrido) { if (!corrido) for (const x of CARTAS_SAEM) som.tocar('carta', x); } },
         { som: 'fim', dura: 1.9, faz() { revelado = true; $('.cena.final')?.classList.add('aberto'); pintarLado(); } },
-        ...(certo ? [{ fala: ['narrador', `venceu.${q}`], pausa: 0.4 }] : [{ fala: ['narrador', 'sobrou'], pausa: 0.1 }, { fala: ['narrador', `restou.${q}`], pausa: 0.4 }]),
-        { fala: ['narrador', `fez.${s.quem}.${s.objeto}`] }, { fala: ['narrador', `em.${s.lugar}`], pausa: 0.3 }, { fala: ['narrador', `motivo.${s.quem}.${(p.mesa.caso ?? 0) % VERSOES}`], pausa: 0.5 }] };
+        ...(certo ? [{ fala: `venceu.${q}`, pausa: 0.4 }] : [{ fala: 'sobrou', pausa: 0.1 }, { fala: `restou.${q}`, pausa: 0.4 }]),
+        { fala: `fez.${s.quem}.${s.objeto}` }, { fala: `em.${s.lugar}`, pausa: 0.3 }, { fala: `motivo.${s.quem}.${(p.mesa.caso ?? 0) % VERSOES}`, pausa: 0.5 }] };
   },
   noite() {
     const topo = placar().filter((j) => j.lugar === 1), um = topo.length === 1;
-    return { t: 'noite', fica: true, html: cenaCampeao(), batidas: [{ fala: ['narrador', um ? 'noite' : 'empate'], dura: 1 }, { som: 'fim', dura: 1.3, faz() { revelado = true; pintarLado(); } }, ...(um ? [{ fala: ['narrador', `nome.${topo[0].quem}`] }] : [])] };
+    return { t: 'noite', fica: true, html: cenaCampeao(), batidas: [{ fala: um ? 'noite' : 'empate', dura: 1 }, { som: 'fim', dura: 1.3, faz() { revelado = true; pintarLado(); } }, ...(um ? [{ fala: `nome.${topo[0].quem}` }] : [])] };
   },
 };
 
@@ -560,16 +560,15 @@ function cenaCampeao() {
 
 // ---------------------------------------------------------------- reações
 
-/** A cara de alguém sobe na tela: na TV, em cima da peça da pessoa; no celular, por cima do tabuleiro. */
+/** A cara de alguém sobe em todas as telas: em cima da peça da pessoa ou, se o tabuleiro não está à vista, com o nome dela. */
 function mostrarCara(id, qual) {
   const area = $('.reacoes'), j = p.pub?.jogadores.find((x) => x.id === id);
-  // Com a TV ligada, no celular aparece só a própria, para confirmar que foi.
-  if (!area || !j || (!p.tv && p.temTv && id !== p.eu.id)) return;
+  if (!area || !j) return;
   const el = document.createElement('div'), r = area.getBoundingClientRect(), n = p.pub.jogadores.indexOf(j);
   const peca = p.tv ? !palco.coberto && $(`.palcao .peao[data-quem="${j.quem}"]`) : mostraBarco() && $(`.casco .peao[data-quem="${j.quem}"]`);
-  const q = peca && peca.getBoundingClientRect();
+  const q = peca && peca.getBoundingClientRect(), meio = ((n + 0.5) / p.pub.jogadores.length) * 100;
   el.className = 'reacao';
-  el.style.left = `${q ? Math.min(94, Math.max(6, ((q.x + q.width / 2 - r.x) / r.width) * 100)) : ((n + 0.5) / p.pub.jogadores.length) * 100}%`;
+  el.style.left = `${q ? Math.min(94, Math.max(6, ((q.x + q.width / 2 - r.x) / r.width) * 100)) : p.tv ? meio : Math.min(84, Math.max(16, meio))}%`;
   el.style.top = q ? `${Math.max(16, ((q.y - r.y) / r.height) * 100)}%` : '98%';
   el.innerHTML = `${CARAS[qual].arte}${q ? '' : `<b>${esc(j.nome.replace('Robô ', ''))}</b>`}`;
   area.append(el);
@@ -671,7 +670,7 @@ function pintar() {
   const t = p.tela, chave = `${p.tv ? 'tv.' : ''}${t}`;
   if (t === 'sala' || p.tv) adiantarBarco();
   if (t === 'sala') ouvirSala();
-  if (p.tv) { voz.preparar('narrador'); for (const j of p.mesa?.jogadores ?? []) voz.preparar(j.quem); }
+  if (p.tv) voz.preparar();
   if (p.tv && t !== 'jogo') { if (telaAtual !== chave) { palco.esvaziar(); contada = null; } telaAtual = chave; poe(app, telaTvSala()); return; }
   if (t === 'jogo') {
     if (telaAtual !== chave) {

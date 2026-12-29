@@ -349,6 +349,21 @@ test('quem demora não trava a mesa, e o app não acusa por ninguém', async () 
   ps.forEach((p) => p.encerrar());
 });
 
+test('quem demora sabendo a resposta não acusa sem querer: o app só rola o dado', async () => {
+  const rede = novaRede(), ps = await mesaPronta(rede, 3), dono = ps[0];
+  dono.comecar();
+  await ate(() => ps.every((p) => p.priv), 'mãos');
+  // Ninguém tinha as três do envelope: quem deu esse palpite já sabe tudo.
+  const e = dono.completo, id = R.deQuem(e), outros = e.jogadores.map((j) => j.id).filter((x) => x !== id);
+  e.historia.push({ t: 'palpite', de: id, ...e.solucao, passaram: outros, mostrou: null });
+  assert.equal(pensar(R.publico(e), R.privado(e, id), id, R.sorteio).t, 'acusar', 'um robô no lugar dela acusaria');
+  Object.assign(dono.T, { rolar: 40 });
+  dono.mudou();
+  await ate(() => dono.pub.fase !== 'rolar', 'o tempo passa e o app joga por ela');
+  assert.deepEqual([dono.pub.fase, dono.pub.historia.filter((h) => h.t === 'acusacao').length], ['andar', 0]);
+  ps.forEach((p) => p.encerrar());
+});
+
 test('sozinho contra robôs, sem internet', async () => {
   const p = new Partida({ abrirCanal: () => assert.fail('não devia usar a rede'), criarCofre, tempos });
   await p.sozinho('Ana', 3);
@@ -567,12 +582,15 @@ test('TV que narra: os robôs esperam a cena, e uma TV travada não prende a par
 test('TV e reações: chegam a todos, uma de cada vez, só de quem está na mesa e só as da lista', async () => {
   const rede = novaRede(), [tv, ps] = await mesaComNarrador(rede, 2), viu = [];
   tv.aoReagir = (id, qual) => viu.push([id, qual]);
+  const outro = [];
+  ps[1].aoReagir = (id, qual) => outro.push([id, qual]);
   ps[0].T.reacao = 0;
   assert.ok(ps[0].reagir('riso'));
   ps[0].reagir('susto');
   await ate(() => viu.length, 'chegou');
   await espera(30);
   assert.deepEqual(viu, [[ps[0].eu.id, 'riso']], 'a segunda veio cedo demais');
+  assert.deepEqual(outro, viu, 'o outro celular também vê, mesmo com a TV');
   assert.ok(!ps[1].reagir('<img src=x>'));
   await espera(60);
   const intruso = rede.abrir(tv.codigo, { aoReceber() {}, aoConectar() {} });

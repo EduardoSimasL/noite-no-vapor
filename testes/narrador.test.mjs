@@ -50,12 +50,12 @@ test('narrador: abrir a TV no meio não repete nada; no fim, mostra o fim', () =
 function palcoDeTeste() {
   const diario = [];
   const palco = criarPalco({
-    som: { tocar: (s) => diario.push(`som ${s}`) }, voz: { falar: (q, f) => { diario.push(`${q}: ${f}`); return 0.02; }, calar: () => diario.push('cala') },
+    som: { tocar: (s) => diario.push(`som ${s}`) }, voz: { falar: (f) => { diario.push(`fala ${f}`); return 0.02; }, calar: () => diario.push('cala') },
     por: (c) => diario.push(`cena ${c.t}`), tirar: () => diario.push('tira'), aoLivrar: () => diario.push('livre'),
   });
   return { palco, diario };
 }
-const cena = (t, mais = {}) => ({ t, batidas: [{ fala: ['n', `${t}1`] }, { fala: ['n', `${t}2`] }], ...mais });
+const cena = (t, mais = {}) => ({ t, batidas: [{ fala: `${t}1` }, { fala: `${t}2` }], ...mais });
 
 test('narrador: uma cena por vez, e os celulares só são liberados no fim da fila', async () => {
   const { palco, diario } = palcoDeTeste();
@@ -63,7 +63,7 @@ test('narrador: uma cena por vez, e os celulares só são liberados no fim da fi
   palco.contar([cena('b')]);
   assert.ok(palco.ocupado);
   await espera(150);
-  assert.deepEqual(diario, ['cena a', 'n: a1', 'n: a2', 'cena b', 'n: b1', 'n: b2', 'tira', 'livre']);
+  assert.deepEqual(diario, ['cena a', 'fala a1', 'fala a2', 'cena b', 'fala b1', 'fala b2', 'tira', 'livre']);
   assert.ok(!palco.ocupado);
 });
 
@@ -95,44 +95,40 @@ test('narrador: pular mostra tudo de uma vez e segue', async () => {
   assert.equal(palco.cena.t, 'b');
 });
 
-test('vozes: toda fala que o jogo pode pedir está gravada, e o áudio bate com o índice', () => {
-  const s = R.SUSPEITOS.map((x) => x.id), pasta = new URL('../docs/vozes/', import.meta.url);
-  for (const q of s) for (const x of s) for (const f of [`acho.${x}.0`, `acho.${x}.1`, `acuso.${x}`]) assert.ok(VOZES[q][f], `${q} ${f}`);
-  for (const q of s) { for (const o of R.OBJETOS) assert.ok(VOZES[q][`com.${o.id}`]); for (const l of R.LUGARES) assert.ok(VOZES[q][`em.${l.id}`]); }
-  const n = VOZES.narrador;
-  for (const f of ['caso', 'outra', 'pergunta', 'ninguem.0', 'ninguem.1', 'envelope', 'sobrou', 'noite', 'empate', ...[1, 2, 3, 4, 5, 6].map((x) => `dado.${x}`), ...R.LUGARES.map((l) => `em.${l.id}`)]) assert.ok(n[f], f);
+test('voz: toda fala que o jogo pode pedir está gravada, e o áudio bate com o índice', () => {
+  const s = R.SUSPEITOS.map((x) => x.id), pasta = new URL('../docs/vozes/', import.meta.url), n = VOZES.narrador;
+  for (const f of ['caso', 'outra', 'pergunta', 'ninguem.0', 'ninguem.1', 'envelope', 'sobrou', 'noite', 'empate', ...[1, 2, 3, 4, 5, 6].map((x) => `dado.${x}`), ...R.OBJETOS.map((o) => `com.${o.id}`), ...R.LUGARES.map((l) => `em.${l.id}`)]) assert.ok(n[f], f);
   for (const x of s) {
-    for (const f of ['vez.0', 'vez.1', 'mostre', 'mostrou', 'acusa', 'errou', 'venceu', 'restou', 'nome']) { const [a, b] = f.split('.'); assert.ok(n[[a, x, b].filter((y) => y !== undefined).join('.')], `${f} ${x}`); }
+    for (const f of [`vez.${x}.0`, `vez.${x}.1`, ...['acha', 'quem', 'mostre', 'mostrou', 'acusa', 'errou', 'venceu', 'restou', 'nome'].map((t) => `${t}.${x}`)]) assert.ok(n[f], f);
+    for (const y of s) assert.ok(n[`acusou.${x}.${y}`], `${x} acusou ${y}`);
     for (const o of R.OBJETOS) assert.ok(n[`fez.${x}.${o.id}`]);
     for (let v = 0; v < VERSOES; v++) assert.ok(n[`motivo.${x}.${v}`]);
   }
-  assert.deepEqual(readdirSync(pasta).filter((a) => a.endsWith('.mp3')).sort(), Object.keys(VOZES).map((q) => `${q}.mp3`).sort());
-  for (const q in VOZES) {
-    const mp3 = readFileSync(new URL(`${q}.mp3`, pasta));
-    let fim = 0;
-    for (const [f, [ini, tam, dura]] of Object.entries(VOZES[q])) {
-      assert.equal(ini, fim, `${q} ${f}`);
-      assert.equal(mp3[ini], 0xff, `${q} ${f} começa num quadro de mp3`);
-      assert.ok(dura > 0.25 && dura < 12, `${q} ${f}: ${dura} s`);
-      fim = ini + tam;
-    }
-    assert.equal(fim, mp3.length, q);
+  assert.deepEqual(readdirSync(pasta).sort(), ['indice.js', 'narrador.mp3']);
+  const mp3 = readFileSync(new URL('narrador.mp3', pasta));
+  let fim = 0;
+  for (const [f, [ini, tam, dura]] of Object.entries(n)) {
+    assert.equal(ini, fim, f);
+    assert.equal(mp3[ini], 0xff, `${f} começa num quadro de mp3`);
+    assert.ok(dura > 0.25 && dura < 12, `${f}: ${dura} s`);
+    fim = ini + tam;
   }
+  assert.equal(fim, mp3.length);
 });
 
-test('vozes: uma fala espera a outra, e calar interrompe', async () => {
+test('voz: uma fala espera a outra, e calar interrompe', async () => {
   const tocou = [], cortou = [];
   const voz = criarVoz({ clipe: (b, aoTocar) => { tocou.push(b.byteLength); aoTocar(() => cortou.push(b.byteLength)); } }, async () => new ArrayBuffer(4e6));
-  voz.preparar('nina');
+  voz.preparar();
   await espera(5);
-  const a = voz.falar('nina', 'com.rede'), b = voz.falar('nina', 'com.serrote');
-  assert.ok(Math.abs(a - VOZES.nina['com.rede'][2]) < 0.05);
-  assert.ok(Math.abs(b - a - VOZES.nina['com.serrote'][2]) < 0.05);
+  const a = voz.falar('com.rede'), b = voz.falar('com.serrote');
+  assert.ok(Math.abs(a - VOZES.narrador['com.rede'][2]) < 0.05);
+  assert.ok(Math.abs(b - a - VOZES.narrador['com.serrote'][2]) < 0.05);
   await espera(20);
-  assert.deepEqual(tocou, [VOZES.nina['com.rede'][1]]);
+  assert.deepEqual(tocou, [VOZES.narrador['com.rede'][1]]);
   voz.calar();
   assert.deepEqual(cortou, tocou);
   await espera(a * 1000 + 50);
   assert.equal(tocou.length, 1, 'a segunda não toca depois de calar');
-  assert.equal(voz.falar('nina', 'não existe'), 0);
+  assert.equal(voz.falar('não existe'), 0);
 });

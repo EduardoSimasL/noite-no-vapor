@@ -10,8 +10,8 @@ Nome, história, personagens, tabuleiro e desenhos são originais.
 
 - **Sem banco de dados e sem login.** Os aparelhos conversam pelo Realtime do Supabase (só Broadcast), no mesmo projeto do Figurinha Secreta. Nada é gravado no servidor; a partida fica guardada no próprio aparelho, para voltar se a página recarregar.
 - **A TV comanda a partida.** Ela abre a sala, sorteia as cartas e aplica as regras; e só ela tem os botões de pôr robô, começar, pular uma cena e jogar de novo. Quem sair não derruba a sala. Sem TV, comanda (e tem os botões) o celular que criou a sala. Se quem comanda sumir, um celular assume com uma cópia cifrada, e devolve o comando quando a TV volta.
-- **A TV conta a partida.** Cada palpite, resposta e acusação vira uma cena com voz: o personagem fala o palpite, e um narrador diz o resto. Enquanto ela conta, os celulares mostram "Olhe para a TV" e o relógio não corre. As vozes são gravadas antes (Google Cloud, Chirp 3 HD) e vão prontas no site; `testes/vozes.html` toca uma por uma.
-- **Caras.** Cada celular pode mandar uma cara para a mesa: ela sobe na TV em cima da peça da pessoa ou, sem TV, nos outros celulares.
+- **A TV conta a partida.** Cada palpite, resposta e acusação vira uma cena com voz, de um narrador só: "O Tico acha: Quitéria, com a corda, nos Camarotes." Enquanto ela conta, os celulares mostram "Olhe para a TV" e o relógio não corre. As falas são gravadas antes (Google Cloud, voz Charon, Chirp 3 HD) e vão prontas no site; `testes/vozes.html` toca uma por uma.
+- **Caras.** Cada celular pode mandar uma cara para a mesa: ela sobe na TV, em cima da peça da pessoa, e em todos os celulares.
 - **Som em cada aparelho.** Os efeitos são gerados na hora pelo navegador, e cada tela tem o seu botão de mudo. Na TV é preciso um clique para o navegador liberar o áudio. `testes/sons.html` toca um por um.
 - **Segredos cifrados.** Mãos e cartas mostradas só abrem no celular de destino. A TV mostra apenas o que todos podem ver. Quem comanda (a TV ou um celular) e o celular de reserva guardam a partida inteira na memória: a proteção é para uma mesa de amigos, não para campeonato.
 - **Mesa de 3 a 8.** Faltou gente, entram robôs. Quem sai no meio deixa um robô com as suas cartas.
@@ -41,8 +41,8 @@ Nome, história, personagens, tabuleiro e desenhos são originais.
 | `docs/dado.js` | O dado 3D e a rolagem |
 | `docs/som.js` | Os efeitos sonoros |
 | `docs/narrador.js` | O que a TV conta, e em que ordem: uma cena por vez |
-| `docs/voz.js`, `docs/vozes/` | As vozes da TV. Geradas, não editar à mão |
-| `arte/falas.mjs` | O texto de cada voz. Depois de mudar: `GERADOR=/caminho/google-tts.js node arte/vozes.mjs` |
+| `docs/voz.js`, `docs/vozes/` | A voz da TV. Gerada, não editar à mão |
+| `arte/falas.mjs` | O texto do narrador. Depois de mudar: `GERADOR=/caminho/google-tts.js node arte/vozes.mjs` |
 | `docs/casos.js` | A morte do Coronel e os motivos de cada personagem. Só história, não muda as regras |
 | `docs/aula.js` | O vídeo de como se joga, animado com os desenhos do jogo. `node arte/video.mjs saida.mp4` grava em arquivo (precisa do Google Chrome e do ffmpeg) |
 | `docs/qr.js` | O QR code da sala |
