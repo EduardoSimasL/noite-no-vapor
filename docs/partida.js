@@ -17,17 +17,19 @@ const novoId = () => Array.from({ length: 10 }, () => R.sorteio(36).toString(36)
 const NOMES_ROBO = ['Robô Pirarara', 'Robô Dourado', 'Robô Surubim', 'Robô Piaba', 'Robô Traíra', 'Robô Pacu', 'Robô Tucunaré', 'Robô Lambari'];
 
 export const TEMPOS = {
-  batida: 4000, tique: 500, robo: 1700,
+  batida: 4000, tique: 500, robo: 2200,
   ausente: 14000, assumir: 18000, entrar: 12000, vaga: 1800, atraso: 700,
   // Limite de cada etapa quando há mais de uma pessoa jogando.
   rolar: 45000, andar: 45000, palpite: 70000, mostrar: 35000, agir: 45000,
   semSinal: 6000, passar: 2500,
+  // O máximo que a TV segura os celulares contando uma jogada, e o intervalo entre reações.
+  cena: 45000, reacao: 700,
 };
 
 /** Só passa o comando à TV uma mesa em que todos os celulares entendem isso. */
 const VERSAO = 2;
-/** O que o celular que organiza pode pedir à TV. */
-const ORDENS = ['porRobo', 'tirar', 'comecar', 'voltarParaSala', 'encerrarNoite'];
+/** As caras que um celular pode mandar para a mesa. */
+export const REACOES = ['riso', 'susto', 'duvida', 'mentira', 'raiva', 'choro'];
 
 /** Pontos no placar da noite: resolver o caso vale mais do que só sobrar. */
 export const PONTOS = { resolveu: 3, sobrou: 1 };
@@ -46,9 +48,12 @@ const cede = (minha, outra) => (minha.jogadores.length
 export const inicio = (pub) => pub.rodada === 1 && pub.fase === 'rolar' && !pub.dado && !pub.historia.length;
 
 export class Partida {
-  /** memoria: {ler, gravar, apagar}. abrirCanal(codigo, {aoReceber, aoConectar}). */
-  constructor({ abrirCanal, criarCofre, memoria, tempos, aoMudar = () => {} }) {
-    Object.assign(this, { abrirCanal, criarCofre, memoria, aoMudar });
+  /**
+   * memoria: {ler, gravar, apagar}. abrirCanal(codigo, {aoReceber, aoConectar}).
+   * apresenta: esta TV conta cada jogada em cenas e chama `seguir` quando termina.
+   */
+  constructor({ abrirCanal, criarCofre, memoria, tempos, apresenta = false, aoMudar = () => {}, aoReagir = () => {} }) {
+    Object.assign(this, { abrirCanal, criarCofre, memoria, apresenta, aoMudar, aoReagir });
     this.T = { ...TEMPOS, ...tempos };
     this.limpar();
   }
@@ -56,7 +61,8 @@ export class Partida {
   limpar() {
     Object.assign(this, {
       eu: null, tv: false, codigo: '', mesa: null, completo: null, priv: null, canal: null, conectado: false,
-      acao: null, ordem: null, prazo: null, sinais: {}, tvs: {}, candidata: null, oferta: null, ordemFeita: null, passoVisto: 0, desde: 0, jaEntrei: false,
+      acao: null, prazo: null, sinais: {}, tvs: {}, candidata: null, oferta: null, passoVisto: 0, desde: 0, jaEntrei: false,
+      contado: null, cenaDesde: 0, reagiram: {},
       atraso: R.sorteio(this.T.atraso),
     });
     this.fila = Promise.resolve();
@@ -64,12 +70,8 @@ export class Partida {
 
   get id() { return this.tv ? this.idTv : this.eu?.id; }
   get souDono() { return !!this.id && this.mesa?.dono === this.id; }
-  /** De quem são os botões da sala: do celular que comanda ou, com a TV no comando, do primeiro da lista. */
-  get organizador() {
-    const m = this.mesa;
-    if (!m) return null;
-    return donoJoga(m) ? m.dono : m.jogadores.find((j) => !j.robo && !j.saiu)?.id ?? null;
-  }
+  /** O jogador com os botões da sala: o do celular que comanda. Com a TV no comando, nenhum: os botões ficam nela. */
+  get organizador() { return this.mesa && donoJoga(this.mesa) ? this.mesa.dono : null; }
   get organizo() { return !!this.eu && this.organizador === this.eu.id; }
   /** Escondida, a TV fica lenta demais para comandar. */
   get tvPode() { return this.tv && !!this.cofre && !this.escondida; }
@@ -81,8 +83,10 @@ export class Partida {
     return this.mesa.etapa === 'sala' ? 'sala' : 'jogo';
   }
   get temTv() { return !!this.mesa?.tv; }
+  /** A TV está contando a última jogada: os celulares esperam ela terminar. */
+  get olhandoTv() { return !!this.mesa?.cena && this.temTv && Date.now() - this.cenaDesde < this.T.cena; }
   /** É comigo agora, e ainda não mandei minha jogada. */
-  get minhaAcao() { return !!this.pub && !!this.eu && this.quemAge() === this.eu.id && !this.acao; }
+  get minhaAcao() { return !!this.pub && !!this.eu && this.quemAge() === this.eu.id && !this.acao && !this.olhandoTv; }
   quemAge() {
     const p = this.pub;
     if (!p || p.fase === 'fim') return null;
@@ -171,14 +175,8 @@ export class Partida {
     const usados = this.mesa.jogadores.filter((j) => j.id !== menos).map((j) => j.quem);
     return R.SUSPEITOS.map((s) => s.id).filter((s) => !usados.includes(s));
   }
-  /** Com a TV no comando, o botão deste celular vira um pedido a ela. */
-  pedir(faz, alvo) {
-    if (!this.organizo) return;
-    this.ordem = { n: novoId(), faz, alvo };
-    this.publicar();
-  }
   porRobo() {
-    if (!this.souDono) return this.pedir('porRobo');
+    if (!this.souDono) return;
     const m = this.mesa;
     if ( m.etapa !== 'sala' || m.jogadores.length >= R.MAX_JOGADORES) return;
     const livres = this.livres();
@@ -187,7 +185,7 @@ export class Partida {
     this.mudou();
   }
   tirar(id) {
-    if (!this.souDono) return this.pedir('tirar', id);
+    if (!this.souDono) return;
     if (id === this.organizador || this.mesa.etapa !== 'sala') return;
     this.mesa.expulsos = [...this.mesa.expulsos ?? [], id];
     this.mesa.jogadores = this.mesa.jogadores.filter((j) => j.id !== id);
@@ -207,7 +205,7 @@ export class Partida {
     return true;
   }
   comecar() {
-    if (!this.souDono) return this.pedir('comecar');
+    if (!this.souDono) return;
     const m = this.mesa;
     // Dois toques seguidos não recomeçam uma partida em andamento.
     if ((m.etapa === 'jogo' && m.pub.fase !== 'fim') || !this.humanos()) return;
@@ -224,7 +222,7 @@ export class Partida {
   }
   /** Fecha o placar e mostra quem venceu a noite. A próxima partida começa outra. */
   encerrarNoite() {
-    if (!this.souDono) return this.pedir('encerrarNoite');
+    if (!this.souDono) return;
     const m = this.mesa;
     if (m.etapa !== 'jogo' || m.pub.fase !== 'fim' || !m.noite || m.noite.fim) return;
     m.noite.fim = true;
@@ -240,7 +238,7 @@ export class Partida {
     m.noite.partidas++;
   }
   voltarParaSala() {
-    if (!this.souDono) return this.pedir('voltarParaSala');
+    if (!this.souDono) return;
     if (this.mesa.etapa === 'jogo' && this.pub.fase !== 'fim') return;
     Object.assign(this.mesa, { etapa: 'sala', pub: null });
     if (this.mesa.noite?.fim) this.mesa.noite = novaNoite();
@@ -270,8 +268,9 @@ export class Partida {
         m.pub = R.publico(this.completo);
         this.pontuar();
         this.priv = this.eu ? R.privado(this.completo, this.eu.id) : null;
+        this.marcarCena();
         this.marcarEtapa();
-      }
+      } else m.cena = null;
       // Sempre há uma reserva: de preferência alguém presente, senão qualquer pessoa.
       const gente = m.jogadores.filter((j) => !j.robo && !j.saiu && j.id !== this.id);
       m.reserva = (gente.find((j) => this.presente(j.id)) ?? gente[0])?.id ?? null;
@@ -296,9 +295,45 @@ export class Partida {
   marcarEtapa() {
     if (this.pub.passo === this.passoVisto) return;
     this.passoVisto = this.pub.passo;
+    this.contarTempo();
+  }
+  /** O tempo de quem joga só corre depois que a TV termina de contar. */
+  contarTempo() {
     this.desde = Date.now();
-    const limite = this.limite();
+    const limite = this.mesa.cena ? null : this.limite();
     this.prazo = limite ? this.desde + limite : null;
+  }
+
+  /** Início, palpite, resposta, acusação e fim: a TV conta antes de a mesa seguir. */
+  marcarCena() {
+    const m = this.mesa, { pub } = m;
+    m.narra = this.tv && this.apresenta;
+    if (!m.narra) { m.cena = null; return; }
+    const agora = [m.sala, m.partida, pub.total, !!pub.palpite, pub.fase === 'fim'].join();
+    // Quem acabou de assumir ou recarregou não repete o que já foi contado.
+    if (this.contado === null ? inicio(pub) || pub.fase === 'fim' : this.contado !== agora) { m.cena = pub.passo; this.cenaDesde = Date.now(); }
+    this.contado = agora;
+  }
+  /** A TV terminou de contar. */
+  seguir() {
+    if (!this.souDono || !this.mesa.cena) return;
+    this.mesa.cena = null;
+    this.contarTempo();
+    this.mudou();
+  }
+
+  reagir(qual) {
+    if (!this.canal || !this.eu || !REACOES.includes(qual) || !this.podeReagir(this.eu.id)) return false;
+    this.canal.enviar({ v: 1, t: 'reacao', de: this.eu.id, qual });
+    this.aoReagir(this.eu.id, qual);
+    return true;
+  }
+  /** Uma de cada vez: ninguém enche a TV de caras. */
+  podeReagir(id) {
+    const agora = Date.now();
+    if (!this.mesa?.jogadores.some((j) => j.id === id) || agora - (this.reagiram[id] ?? 0) < this.T.reacao) return false;
+    this.reagiram[id] = agora;
+    return true;
   }
 
   humanos() { return this.mesa.jogadores.filter((j) => !j.robo && !j.saiu).length; }
@@ -325,7 +360,7 @@ export class Partida {
           : 'Sem conexão. Veja a internet deste aparelho e tente de novo.');
       }
       if (this.tvVaga && this.conectado && agora - Math.max(this.conectadoEm, this.entrouEm) > this.T.vaga + this.atraso) {
-        // Só a TV está na sala: quem chegou primeiro organiza.
+        // Só a TV está na sala: quem chegou primeiro abre a sala.
         this.abrirSala(this.codigo);
         return this.mudou();
       }
@@ -364,19 +399,33 @@ export class Partida {
       return this.mudou();
     }
     if (this.haTv() !== m.tv) this.mudou();
+    if (m.cena) {
+      if (agora - this.cenaDesde > this.T.cena) this.seguir();
+      return;
+    }
     const id = this.quemAge();
     if (!id) return;
     const j = m.jogadores.find((x) => x.id === id);
     const passou = agora - this.desde;
     const robo = j.robo || j.saiu;
-    // O robô espera todos lerem o número do dado antes de andar.
-    // E, na primeira jogada, espera lerem a história do caso.
-    const calma = this.pub.fase === 'andar' ? 2.1 : inicio(this.pub) ? 4.5 : 1;
-    const limite = robo ? this.T.robo * calma : this.limite() && (this.presente(id) ? this.limite() : this.T.semSinal);
+    const limite = robo ? this.T.robo * this.calma() : this.limite() && (this.presente(id) ? this.limite() : this.T.semSinal);
     if (!limite || passou < limite) return;
     const e = this.completo;
     const lance = pensar(R.publico(e), R.privado(e, id), id, R.sorteio, { acusa: robo });
     if (R.aplicar(e, id, !robo && e.fase === 'agir' ? { t: 'passar' } : lance)) this.mudou();
+  }
+
+  /**
+   * Quanto o robô espera a mais, para dar tempo de todos lerem: o número do dado,
+   * a história do caso, o palpite e a resposta. Se a TV conta, ela já esperou.
+   */
+  calma() {
+    const { fase } = this.pub, m = this.mesa;
+    if (fase === 'andar') return 1.8;
+    if (m.narra) return 1;
+    // A TV está na sala, mas quem comanda é um celular: ela fala sem poder segurar a mesa.
+    const fala = m.tv ? 2.2 : 1;
+    return inicio(this.pub) ? 3.5 * fala : fase === 'mostrar' ? 1.6 * fala : fase === 'agir' ? 1.6 : 1;
   }
 
   assumir() {
@@ -385,7 +434,7 @@ export class Partida {
     this.copia = null;
     Object.assign(m, { dono: this.id, donoPk: this.cofre.pk, epoca: m.epoca + 1, seq: 0 });
     this.passoVisto = 0;
-    this.candidata = this.oferta = this.acao = this.ordem = null;
+    this.candidata = this.oferta = this.acao = null;
     this.mudou();
   }
 
@@ -417,10 +466,9 @@ export class Partida {
     }
     const { eu, cofre, canal } = this;
     if (!this.souDono) {
-      const dono = this.mesa && chaveDoDono(this.mesa), { acao, ordem } = this;
+      const dono = this.mesa && chaveDoDono(this.mesa), { acao } = this;
       const ficha = { v: 1, t: 'ficha', de: eu.id, nome: eu.nome, quem: eu.quem, pk: cofre.pk, ver: VERSAO };
       if (acao && dono) ficha.acao = await cofre.fechar(dono, acao);
-      if (ordem && dono) ficha.ordem = await cofre.fechar(dono, ordem);
       return canal.enviar(ficha);
     }
     const vez = this.vezEnvio = (this.vezEnvio ?? 0) + 1;
@@ -460,6 +508,10 @@ export class Partida {
       return;
     }
     if (m.t === 'saiu') return this.receberSaida(m.de);
+    if (m.t === 'reacao') {
+      if (REACOES.includes(m.qual) && this.podeReagir(m.de)) this.aoReagir(m.de, m.qual);
+      return;
+    }
     if (m.t === 'ficha') {
       this.sinais[m.de] = Date.now();
       if (this.souDono) return this.receberFicha(m);
@@ -484,6 +536,7 @@ export class Partida {
       return;
     }
     const { v, t, de, priv, copia, copiaTv, restam, ...mesa } = m;
+    if (mesa.cena !== a?.cena) this.cenaDesde = Date.now();
     if (this.tv) {
       this.mesa = mesa;
       this.completo = null;
@@ -518,8 +571,7 @@ export class Partida {
     this.jaEntrei = this.jaEntrei || dentro;
     this.prazo = restam ? Date.now() + restam : null;
     if (this.acao && (!mesa.pub || mesa.pub.passo > this.acao.passo)) this.acao = null;
-    if (!trocou) this.ordem = null;
-    else { this.sinais[mesa.dono] = Date.now(); this.publicar(); } // O novo dono pode não ter visto minha jogada.
+    if (trocou) { this.sinais[mesa.dono] = Date.now(); this.publicar(); } // O novo dono pode não ter visto minha jogada.
     if (primeira) { this.darPrazo(); this.publicar(); }
     this.guardar();
     this.aoMudar();
@@ -542,10 +594,6 @@ export class Partida {
     }
     if (m.ver && j.ver !== m.ver) { j.ver = m.ver; if (this.candidata) this.mudou(); }
     if (this.passando) return; // Quem mandou repete para a TV.
-    if (m.ordem) {
-      const o = await this.cofre.abrir(j.pk, m.ordem);
-      if (o && ORDENS.includes(o.faz) && this.organizador === j.id && this.ordemFeita !== o.n) { this.ordemFeita = o.n; this[o.faz](o.alvo); }
-    }
     if (mesa.etapa === 'sala') { if (this.trocarQuem(m.de, m.quem)) this.mudou(); return; }
     if (!m.acao) return;
     const a = await this.cofre.abrir(j.pk, m.acao);

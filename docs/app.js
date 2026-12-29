@@ -1,12 +1,14 @@
-import { CARRANCA, ENVELOPE, barco, figura, peao, retrato } from './arte.js';
-import { CARTAS, LUGARES, OBJETOS, SUSPEITOS, TIPOS, carta, MAX_JOGADORES } from './regras.js';
+import { CARAS, CARRANCA, ENVELOPE, barco, figura, peao, retrato } from './arte.js';
+import { CARTAS, LUGARES, OBJETOS, SUSPEITOS, TIPOS, carta, MAX_JOGADORES, MIN_JOGADORES } from './regras.js';
 import { alcance, ehLugar, medidas, rotas } from './tabuleiro.js';
 import { CanalSupabase, criarCofre } from './rede.js';
-import { PONTOS, Partida, TAMANHO_CODIGO, inicio } from './partida.js';
-import { CASO, comoFoi, porque } from './casos.js';
+import { PONTOS, Partida, REACOES, TAMANHO_CODIGO, inicio } from './partida.js';
+import { CASO, VERSOES, comoFoi, porque } from './casos.js';
 import { qr } from './qr.js';
 import { DURACAO, criarDado, face } from './dado.js';
 import { criarSom } from './som.js';
+import { criarVoz } from './voz.js';
+import { criarPalco, foto, novidades } from './narrador.js';
 import { montarAula } from './aula.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -30,14 +32,18 @@ const p = new Partida({
   abrirCanal: (codigo, ouvir) => new CanalSupabase(codigo, ouvir),
   criarCofre,
   memoria: { ler: () => guardado.ler(chavePartida), gravar: (v) => guardado.gravar(chavePartida, v), apagar: () => guardado.apagar(chavePartida) },
+  apresenta: naTv,
   aoMudar: () => pintar(),
+  aoReagir: (id, qual) => mostrarCara(id, qual),
 });
 
 // Cada aparelho tem o seu mudo: na mesa com TV, dá para calar os celulares.
 const chaveMudo = naTv ? 'mudo.tv' : 'mudo';
 const som = criarSom({ mudo: guardado.ler(chaveMudo) === true, aoMudar: () => pintar() });
+// Só a TV fala: vários celulares na mesma sala falariam em coro, fora de tempo.
+const voz = criarVoz(som);
 
-if (sufixo) Object.assign(window, { partida: p, som }); // Só nos testes com várias abas.
+if (sufixo) Object.assign(window, { partida: p, som, voz }); // Só nos testes com várias abas.
 
 /** Só mexe na página quando o conteúdo muda, para não cortar toques e animações. */
 function poe(el, html) {
@@ -117,10 +123,14 @@ const elenco = () => {
     return `<button data-faz="quem" data-id="${s.id}" class="${eu?.quem === s.id ? 'meu' : ''}" ${preso ? 'disabled' : ''} aria-label="${s.nome}, ${s.papel}">${retrato(s.id)}</button>`;
   }).join('')}</div>`;
 };
-const organizador = () => p.mesa.jogadores.find((j) => j.id === p.organizador)?.nome ?? 'alguém';
+/** Esta tela tem os botões da sala: a TV, quando ela comanda, ou o celular que criou a sala. */
+const mando = () => (p.tv ? p.souDono : p.organizo);
+/** O celular que comanda, ou nada quando é a TV. */
+const organizador = () => p.mesa.jogadores.find((j) => j.id === p.organizador)?.nome;
+const faltaGente = (n) => (n < MIN_JOGADORES ? `<p class="dica">São pelo menos três na mesa. Se faltar gente, ${n === MIN_JOGADORES - 1 ? 'entra um robô' : 'entram robôs'}.</p>` : '');
 const muita = (js) => (js.length > 4 ? 'muita' : '');
-const gente = (comBotao) => `<ul class="gente ${muita(p.mesa.jogadores)}">${p.mesa.jogadores.map((j) => `<li>${retrato(j.quem)}<b>${esc(muita(p.mesa.jogadores) ? j.nome.replace('Robô ', '') : j.nome)}<small>${muita(p.mesa.jogadores) ? `${carta(j.quem).nome}${j.robo ? ', robô' : ''}` : `${carta(j.quem).nome}, ${carta(j.quem).papel}${j.id === p.organizador ? '. Organiza a sala' : ''}`}${temPlacar() ? ` · ${emPontos(pontosDe(j.id))}` : ''}</small></b>
-  ${comBotao && p.organizo && j.id !== p.eu.id ? `<button class="tirar" data-faz="tirar" data-id="${j.id}" aria-label="Tirar ${esc(j.nome)}">×</button>` : ''}</li>`).join('')}</ul>`;
+const gente = () => `<ul class="gente ${muita(p.mesa.jogadores)}">${p.mesa.jogadores.map((j) => `<li>${retrato(j.quem)}<b>${esc(muita(p.mesa.jogadores) ? j.nome.replace('Robô ', '') : j.nome)}<small>${muita(p.mesa.jogadores) ? `${carta(j.quem).nome}${j.robo ? ', robô' : ''}` : `${carta(j.quem).nome}, ${carta(j.quem).papel}${j.id === p.organizador ? '. Organiza a sala' : ''}`}${temPlacar() ? ` · ${emPontos(pontosDe(j.id))}` : ''}</small></b>
+  ${mando() && j.id !== p.eu?.id ? `<button class="tirar" data-faz="tirar" data-id="${j.id}" aria-label="Tirar ${esc(j.nome)}">×</button>` : ''}</li>`).join('')}</ul>`;
 
 function telaSala() {
   const n = p.mesa.jogadores.length, solo = !p.canal;
@@ -128,10 +138,10 @@ function telaSala() {
     ${solo ? '<h1 style="font-size:44px">Contra robôs</h1>' : `<p class="dica" style="text-align:center">Código da sala</p><div class="codigao">${p.codigo}</div>
     <div class="linha"><button class="bt claro" data-faz="convidar">Convidar</button><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button></div>`}
     <p class="dica">Escolha seu personagem</p>${elenco()}
-    ${gente(true)}
+    ${gente()}
     ${p.organizo ? `<div class="linha">${n < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}<button class="bt forte" data-faz="comecar">Começar</button></div>
-      ${n < 3 ? `<p class="dica">São pelo menos três na mesa. Se faltar gente, ${n === 2 ? 'entra um robô' : 'entram robôs'}.</p>` : ''}`
-    : `<p class="dica" style="text-align:center">Esperando ${esc(organizador())} começar.</p>`}
+      ${faltaGente(n)}`
+    : `<p class="dica" style="text-align:center">${organizador() ? `Esperando ${esc(organizador())} começar.` : 'A partida começa na TV.'}</p>`}
     <div class="rodape"><button class="bt leve" data-faz="sair">Sair da sala</button><button class="bt leve" data-faz="regras">Como se joga</button>${botaoSom('bt leve')}</div>
   </main>`;
 }
@@ -151,16 +161,17 @@ const mostraBarco = () => verBarco ?? !p.temTv;
 function telaJogo() {
   return `<div class="jogo"><header class="topo"></header><div class="centro"><div class="casco">${barco(false)}</div><div class="rolo" hidden></div><div class="dado" hidden></div></div>
     <section class="painel" aria-live="polite"></section>
-    <nav class="abas"><button data-faz="caderno">Caderno</button><button data-faz="mao">Minhas cartas</button><button data-faz="diario">Palpites<i class="novos" hidden></i></button></nav></div>`;
+    <nav class="abas ${p.canal ? 'quatro' : ''}"><button data-faz="caderno">Caderno</button><button data-faz="mao">Minhas cartas</button><button data-faz="diario">Palpites<i class="novos" hidden></i></button>${p.canal ? `<button class="reagir" data-faz="caras" aria-label="Mandar uma cara" aria-expanded="false">${CARAS.riso.arte}</button>` : ''}</nav>
+    <div class="caras" hidden>${REACOES.map((r) => `<button data-faz="cara" data-id="${r}" aria-label="${CARAS[r].nome}">${CARAS[r].arte}</button>`).join('')}</div><div class="reacoes" aria-hidden="true"></div></div>`;
 }
 
 function pintarJogo() {
   const pub = p.pub, eu = p.eu.id, vez = pub.jogadores[pub.vez];
   const age = p.quemAge(), minha = vez.id === eu;
   const falta = segundos();
-  poe($('.topo'), `<div class="rosto">${retrato(vez.quem)}</div><div class="quem"><b>${pub.fase === 'fim' ? 'Fim da partida' : minha ? 'Sua vez' : `Vez de ${nome(vez.id)}`}</b><small>${p.canal && !p.conectado ? 'Reconectando…' : `Rodada ${pub.rodada}`}</small></div>
+  poe($('.topo'), `<div class="rosto">${retrato(vez.quem)}</div><div class="quem"><b>${p.olhandoTv ? 'Olhe para a TV' : pub.fase === 'fim' ? 'Fim da partida' : minha ? 'Sua vez' : `Vez de ${nome(vez.id)}`}</b><small>${p.canal && !p.conectado ? 'Reconectando…' : `Rodada ${pub.rodada}`}</small></div>
     ${falta !== null ? `<span class="tempo ${falta <= 10 ? 'pouco' : ''}">${falta}</span>` : ''}
-    <button class="mini" data-faz="trocarvista">${mostraBarco() ? 'Caderno' : 'Barco'}</button><button class="mini" data-faz="menu" aria-label="Menu">☰</button>`);
+    <button class="mini" data-faz="trocarvista">${mostraBarco() ? 'Caderno' : 'Barco'}</button><button class="mini" data-faz="menu" aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2 4.5h16M2 10h16M2 15.5h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`);
   const barcoAberto = mostraBarco();
   $('.casco').hidden = !barcoAberto;
   $('.casco').style.height = '100%';
@@ -191,7 +202,9 @@ function contarNovos(pub) {
 
 const segundos = () => (p.prazo && p.pub?.fase !== 'fim' ? Math.max(0, Math.ceil((p.prazo - Date.now()) / 1000)) : null);
 
+const TELINHA = '<svg viewBox="0 0 48 40" aria-hidden="true"><rect x="3" y="3" width="42" height="28" rx="4" fill="#2b9db0" stroke="#1b1230" stroke-width="4"/><path d="M16 37h16" stroke="#1b1230" stroke-width="4" stroke-linecap="round"/></svg>';
 function painel(pub, eu, vez, minha, age) {
+  if (p.olhandoTv) return `<div class="olhe">${TELINHA}<p>Olhe para a TV</p></div>`;
   if (pub.fase === 'fim') return `<button class="bt forte" data-faz="verfim">Ver a solução</button>`;
   if (minha && (rolando() || dado?.sacudindo || p.acao?.lance.t === 'rolar')) return `<p style="text-align:center">Rolando o dado…</p>`;
   if (p.acao) return '<p>Enviando sua jogada…</p>';
@@ -244,7 +257,7 @@ function verDado(pub, minha) {
   }
   rolandoAte = Date.now() + DURACAO;
   setTimeout(pintar, DURACAO + 20);
-  if (cena) cena.ate = 0;
+  if (p.tv) { palco.abrirCaminho(); voz.falar('narrador', `dado.${pub.dado}`, DURACAO / 1000); }
   som.tocar('dado');
   dado.cair(pub.dado, `${minha ? 'Você' : nome(pub.jogadores[pub.vez].id)} tirou ${pub.dado}`, minha);
 }
@@ -325,15 +338,15 @@ let aberta = null; // { nome, ...escolhas }
 function abrir(nomeFolha, extra = {}) {
   aberta = { nome: nomeFolha, ...extra };
   pintarFolha();
-  folha.scrollTop = 0;
-  if (!folha.open) folha.showModal();
+  if (!folha.open) { folha.showModal(); folha.focus(); } // Sem isto o primeiro botão abre com contorno, como se estivesse marcado.
+  folha.scrollTop = 0; // Só vale com a folha aberta.
 }
 function fechar() { aberta = null; folha._html = null; if (folha.open) folha.close(); }
 folha.addEventListener('close', () => { aberta = null; });
 folha.addEventListener('click', (e) => { if (e.target === folha) fechar(); });
 
 const FOLHAS = {
-  caderno: () => `<h2>Caderno</h2><p class="miudo">O que é certo já vem marcado. Toque para anotar o resto: ✗ não tem, ? talvez, ✓ tem. Toque no nome para destacar.</p><div style="margin:0 -14px">${caderno()}</div>${fecho}`,
+  caderno: () => `<h2>Caderno</h2><p class="miudo">O que é certo já vem marcado. Toque para anotar o resto: ✗ não tem, ? talvez, ✓ tem. Toque no nome para destacar.</p><div style="margin:0 -14px">${caderno()}</div><div class="preso">${fecho}</div>`,
   mao: () => `<h2>Minhas cartas</h2><div class="cartas">${p.priv.mao.map((c) => cartao(c)).join('')}</div>${p.pub.mesa.length ? `<h3>Abertas na mesa</h3><div class="cartas">${p.pub.mesa.map((c) => cartao(c)).join('')}</div>` : ''}
     ${p.priv.vistos.length ? `<h3>Cartas que você viu</h3><div class="cartas">${p.priv.vistos.map((v) => cartao(v.carta, { sei: nome(v.de) })).join('')}</div>` : ''}${fecho}`,
   diario: () => `<h2>Palpites</h2>${lances(p.pub).length ? `<ul class="diario">${lances(p.pub).reverse().map((h) => `<li>${trio(h)}<div>${fala(h)}</div></li>`).join('')}</ul>` : '<p>Ninguém deu palpite ainda.</p>'}${fecho}`,
@@ -351,23 +364,23 @@ const FOLHAS = {
   vista: () => `<h2>${nome(aberta.de)} mostrou</h2>${cartaVirando(aberta.carta, { classe: 'unica' })}<p>Só você viu. Já marquei no seu caderno.</p><button class="bt forte" data-faz="fechar">Entendi</button>`,
   caso: () => `<div class="caso"><small>Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</small><div class="item">${CASO.arte}</div><h2>${CASO.titulo}</h2><p>${CASO.conta}</p><p><b>${CASO.pergunta}</b></p><button class="bt forte" data-faz="fechar">Investigar</button></div>`,
   campeao: () => `<div class="caso"><h2>${venceuNoite()}!</h2><p>Foram ${p.mesa.noite.partidas} partidas nesta noite.</p></div>${listaPlacar()}
-    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Começar outra noite</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}` : '<p>Quem organiza a sala pode começar outra noite.</p>'}<button class="bt leve" data-faz="sairmesmo">Sair</button>`,
+    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Começar outra noite</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}` : `<p>${organizador() ? `${esc(organizador())} pode começar outra noite.` : 'A próxima noite começa na TV.'}</p>`}<button class="bt leve" data-faz="sairmesmo">Sair</button>`,
   menu: () => `<h2>Menu</h2><p>${CASO.titulo}: quem foi, com o quê e onde?</p>${p.canal ? `<p>Sala <b>${p.codigo}</b></p><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button>` : ''}${botaoSom('bt')}<button class="bt" data-faz="regras">Como se joga</button><button class="bt" data-faz="sair">Sair da partida</button>${fecho}`,
   sair: () => `<h2>Sair da partida?</h2><p>Um robô fica com as suas cartas, e você não volta para esta partida.</p><div class="linha"><button class="bt" data-faz="fechar">Ficar</button><button class="bt forte" data-faz="sairmesmo">Sair</button></div>`,
   codigo: () => `<h2>Entrar na sala</h2><label class="campo"><span style="color:inherit">Código de ${TAMANHO_CODIGO} letras</span><input id="codigo" class="codigo" maxlength="${TAMANHO_CODIGO}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label><button class="bt forte" data-faz="${aberta.tv ? 'tvcodigo' : 'entrarcodigo'}">${aberta.tv ? 'Mostrar esta sala' : 'Entrar'}</button>`,
-  ajudatv: () => `<h2>Tabuleiro na TV</h2><p>No navegador da TV ou do computador ligado a ela, abra:</p><p style="font-size:19px;overflow-wrap:anywhere"><b>${esc(base.replace(/^https?:\/\//, ''))}?tv</b></p><p>Toque em <b>Já tenho uma sala</b> e digite <b>${p.codigo}</b>. A TV passa a comandar a partida, então ninguém derruba a sala se sair. Ela mostra só o que todos podem ver: suas cartas e seu caderno ficam no celular.</p>${fecho}`,
+  ajudatv: () => `<h2>Tabuleiro na TV</h2><p>No navegador da TV ou do computador ligado a ela, abra:</p><p style="font-size:19px;overflow-wrap:anywhere"><b>${esc(base.replace(/^https?:\/\//, ''))}?tv</b></p><p>Toque em <b>Já tenho uma sala</b> e digite <b>${p.codigo}</b>. A TV passa a comandar: é nela que se põe robô, se começa a partida e se pula uma cena. Ninguém derruba a sala se sair. Ela narra a partida e mostra só o que todos podem ver: suas cartas e seu caderno ficam no celular.</p>${fecho}`,
   regras: () => `<h2>Como se joga</h2><button class="bt claro" data-faz="aula">▶ Ver o vídeo (50 segundos)</button><p>Uma pessoa, um objeto e um cômodo estão no envelope. As outras ${CARTAS.length - 3} cartas foram distribuídas. Quem descobrir as três do envelope vence.</p>
     <ol><li><b>Role o dado</b> e ande até o número que sair. Entrar num cômodo encerra o movimento.</li><li><b>Dê um palpite:</b> uma pessoa e um objeto, no cômodo em que você está. A pessoa citada vai para lá.</li><li>Na ordem da mesa, o primeiro que tiver uma das três cartas <b>mostra uma só para você</b>. Se ninguém tiver, é uma pista e tanto.</li><li>Quem foi chamado a um cômodo pode investigar ali na próxima vez, sem rolar o dado.</li><li><b>Acuse</b> na sua vez, de qualquer lugar. Se errar, você sai da investigação, mas continua mostrando cartas. Se todos os outros errarem, quem sobrar vence.</li></ol><p>No placar da noite, resolver o caso vale ${emPontos(PONTOS.resolveu)} e sobrar vale ${emPontos(PONTOS.sobrou)}.</p>${fecho}`,
   fim: () => { const pub = p.pub, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), eu = pub.vencedor === p.eu.id;
     return `<div class="fimjogo ${aberta.anima ? 'final' : ''}">${aberta.anima ? ENVELOPE : ''}<h2>${certo ? (eu ? 'Você resolveu o caso!' : `${nome(pub.vencedor)} resolveu o caso`) : (eu ? 'Só sobrou você!' : `Só sobrou ${nome(pub.vencedor)}`)}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="cartas">${tresCartas(pub.solucao, aberta.anima)}</div>${historia(pub.solucao)}${temPlacar() ? `<div class="pontos">${listaPlacar(true)}</div>` : ''}
-    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}` : '<p>Quem organiza a sala pode começar outra.</p>'}<button class="bt leve" data-faz="sairmesmo">Sair</button></div>`; },
+    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}` : `<p>${organizador() ? `${esc(organizador())} pode começar outra.` : 'A próxima partida começa na TV.'}</p>`}<button class="bt leve" data-faz="sairmesmo">Sair</button></div>`; },
 };
 const fecho = '<button class="bt" data-faz="fechar">Fechar</button>';
 const cartao = (c, { faz, sim, sei, vista, classe = '' } = {}) =>
   `<${faz ? 'button' : 'div'} class="carta ${classe} ${sim ? 'sim' : ''} ${vista ? 'vista' : ''}" ${faz ? `data-faz="${faz}" data-id="${c}"` : ''}>${figura(c)}<span>${carta(c).nome}</span>${sei ? `<i class="sei" style="font-style:normal">${sei}</i>` : ''}</${faz ? 'button' : 'div'}>`;
 /** Uma carta que chega de costas e vira. `espera` em segundos; `lado` é de onde ela vem do envelope: 1, 0 ou -1. */
-const cartaVirando = (c, { espera = 0.35, lado, classe = '' } = {}) =>
-  `<div class="vira ${classe} ${lado === undefined ? '' : 'voa'}" style="--espera:${espera}s;--lado:${lado ?? 0}">${cartao(c)}<div class="verso">${CARRANCA}</div></div>`;
+const cartaVirando = (c, { espera = 0.35, lado, classe = '', em } = {}) =>
+  `<div class="vira ${classe} ${lado === undefined ? '' : 'voa'}" ${em === undefined ? '' : `data-em="${em}"`} style="--espera:${espera}s;--lado:${lado ?? 0}">${cartao(c)}<div class="verso">${CARRANCA}</div></div>`;
 
 // O fim em etapas, em segundos: a acusação errada, se foi ela que acabou com o
 // jogo, depois as três cartas saindo do envelope, depois quem venceu.
@@ -400,7 +413,8 @@ function folhasSozinhas(pub, eu, age) {
     visto = { partida, ultima: p.priv?.ultima ? `${p.priv.ultima.passo}` : '', fim: false };
     verBarco = null;
     if (aberta) fechar();
-    if (inicio(pub)) return abrir('caso');
+    // Com a TV contando o caso, o celular só manda olhar para ela.
+    if (inicio(pub) && !p.olhandoTv) return abrir('caso');
   }
   // Uma escolha que já não vale (o tempo acabou) não pode ficar na tela.
   const vale = { palpite: pub.fase === 'palpite' && age === eu, acusar: ['rolar', 'agir'].includes(pub.fase) && age === eu, mostrar: pub.fase === 'mostrar' && age === eu, fim: pub.fase === 'fim' && !p.mesa.noite?.fim, campeao: !!p.mesa.noite?.fim, caso: pub.fase !== 'fim' };
@@ -417,15 +431,15 @@ function folhasSozinhas(pub, eu, age) {
       visto.noite = visto.fim = true;
       return;
     }
-    if (visto.fim) return;
+    if (visto.fim || p.olhandoTv) return;
     visto.fim = true;
     // Com TV, o celular espera o envelope abrir nela. Sem TV, ele abre aqui.
     const aoVivo = !!ouvido?.fase && ouvido.fase !== 'fim', anima = aoVivo && !p.temTv;
-    const espera = aoVivo ? (acabouNoErro(pub) ? ERRO : 0) + (anima ? 0 : REVELA + 0.6) : 0.9;
+    const espera = aoVivo && !p.mesa.narra ? (acabouNoErro(pub) ? ERRO : 0) + (anima ? 0 : REVELA + 0.6) : 0.9;
     setTimeout(() => p.pub?.fase === 'fim' && !p.mesa.noite?.fim && aberta?.nome !== 'fim' && abrir('fim', { anima }), espera * 1000);
     return;
   }
-  if (age !== eu || p.acao || visto.passo === pub.passo) return;
+  if (age !== eu || p.acao || p.olhandoTv || visto.passo === pub.passo) return;
   visto.passo = pub.passo;
   if (pub.fase === 'mostrar') abrir('mostrar');
   else if (pub.fase === 'palpite' && (!aberta || aberta.nome !== 'vista')) setTimeout(() => p.pub?.fase === 'palpite' && p.minhaAcao && !aberta && abrir('palpite'), 900);
@@ -437,17 +451,28 @@ function folhasSozinhas(pub, eu, age) {
 function telaTvSala() {
   const link = `${base}?sala=${p.codigo}`;
   return `<main class="tvsala"><div class="entrada"><h1>Noite no Vapor</h1><p>Aponte a câmera do celular ou abra o jogo e digite o código da sala:</p><div class="codigao">${p.codigo}</div>
-    ${!p.mesa?.jogadores.length ? '<div class="linha"><button class="bt" data-faz="tvsala">Já tenho uma sala</button><button class="bt leve" data-faz="tvsair">Voltar</button></div>' : p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Começar</button>${p.mesa.jogadores.length < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}</div>` : ''}<p class="dica" style="font-size:inherit">${p.conectado ? (p.mesa?.jogadores.length ? `${p.souDono ? 'Comece aqui ou' : 'A partida começa'} pelo celular de ${esc(organizador())}.` : 'Esperando os celulares.') : 'Conectando…'}</p></div>
-    <div class="${p.mesa ? muita(p.mesa.jogadores) : ''}">${qr(link)}${p.mesa ? gente(false) : ''}</div></main><div class="cheia"><button class="bt leve" data-faz="aula">Como se joga</button>${botaoSom('bt leve')}<button class="bt leve" data-faz="cheia">Tela cheia</button></div>`;
+    ${!p.mesa?.jogadores.length ? '<div class="linha"><button class="bt" data-faz="tvsala">Já tenho uma sala</button><button class="bt leve" data-faz="tvsair">Voltar</button></div>' : p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Começar</button>${p.mesa.jogadores.length < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}</div>` : ''}<p class="dica" style="font-size:inherit">${p.conectado ? (p.mesa?.jogadores.length ? (organizador() ? `A partida começa pelo celular de ${esc(organizador())}.` : 'Quando todos entrarem, comece aqui.') : 'Esperando os celulares.') : 'Conectando…'}</p>${p.souDono && p.mesa.jogadores.length ? faltaGente(p.mesa.jogadores.length) : ''}</div>
+    <div class="${p.mesa ? muita(p.mesa.jogadores) : ''}">${qr(link)}${p.mesa ? gente() : ''}</div></main><div class="cheia"><button class="bt leve" data-faz="aula">Como se joga</button>${botaoSom('bt leve')}<button class="bt leve" data-faz="cheia">Tela cheia</button></div>`;
 }
-const telaTvJogo = () => `<main class="tv"><div class="palcao"><div class="casco" style="height:100%">${barco(true)}</div><div class="cenas"></div><div class="dado" hidden></div></div><aside><section class="vez"></section><ul class="mesa"></ul><div class="pe"></div></aside></main>`;
+const telaTvJogo = () => `<main class="tv"><div class="palcao"><div class="casco" style="height:100%">${barco(true)}</div><div class="cenas"></div><div class="dado" hidden></div><div class="reacoes" aria-hidden="true"></div></div><aside><section class="vez"></section><ul class="mesa"></ul><section class="palpites"></section><div class="pe"></div></aside></main>`;
 
-let cena = null;
+/** O que a TV já contou, e se o envelope da partida que acabou já abriu nela. */
+let contada = null, revelado = false;
 function pintarTv() {
   verDado(p.pub, false);
-  pintarCena(p.pub);
+  const novas = novidades(contada, p.mesa);
+  if (contada && contada.partida !== foto(p.mesa).partida) palco.esvaziar();
+  contada = foto(p.mesa);
+  if (novas.some((x) => x.t === 'noite')) palco.pular(); // Quem encerrou a noite não espera o resto da história.
+  palco.contar(novas.map((x) => CENAS[x.t](x.h)));
+  // Enquanto conta, o lado e as peças ficam como estavam: só mudam depois da cena.
+  if (!palco.ocupado || revelado || palco.cena.t === 'caso' || !$('.vez')._html) pintarLado();
+  // Nada mais a contar: os celulares podem seguir.
+  if (!palco.ocupado && p.souDono && p.mesa.cena) setTimeout(() => !palco.ocupado && p.seguir());
+}
+function pintarLado() {
   // O painel do lado não pode contar quem venceu antes de o envelope abrir.
-  const acabou = p.pub.fase === 'fim', aberto = acabou && Date.now() >= cena.fimEm + REVELA * 1000;
+  const acabou = p.pub.fase === 'fim', aberto = acabou && revelado;
   const pub = p.pub, vez = pub.jogadores[pub.vez], age = p.quemAge(), falta = segundos();
   const total = { rolar: 45, andar: 45, palpite: 70, mostrar: 35, agir: 45 }[pub.fase];
   const topo = p.mesa.noite?.fim ? placar().filter((j) => j.lugar === 1) : null;
@@ -455,44 +480,112 @@ function pintarTv() {
     : `${retrato(vez.quem)}<div><h2>${nome(vez.id)}</h2><p>${fazendo(pub)}</p></div><div class="barra" ${falta === null ? 'style="visibility:hidden"' : ''}><i></i></div>`);
   const i = $('.barra i');
   if (i && falta !== null) i.style.width = `${Math.min(100, (falta / total) * 100)}%`;
-  $('.mesa').classList.toggle('cheia8', pub.jogadores.length > 6);
-  const pontos = (j) => (temPlacar() ? ` · ${emPontos(pontosDe(j.id) - (acabou && j.id === pub.vencedor ? ganhou(pub) : 0))}` : '');
-  poe($('.mesa'), aberto && temPlacar() ? placar().map((j) => `<li class="${j.id === pub.vencedor ? 'davez' : ''}">${retrato(j.quem)}<div><b>${esc(j.nome)}</b><small>${emPontos(j.pontos)}</small></div>${j.id === pub.vencedor ? `<i class="mais">+${ganhou(pub)}</i>` : ''}</li>`).join('')
-    : pub.jogadores.map((j) => `<li class="${j.id === age ? 'davez' : ''} ${j.fora ? 'fora' : ''}">${retrato(j.quem)}<div><b>${esc(j.nome)}</b><small>${j.fora ? 'Só mostra cartas' : `${j.cartas} cartas`}${pontos(j)}</small></div></li>`).join(''));
+  const pontos = (j) => (temPlacar() ? `${emPontos(pontosDe(j.id) - (acabou && !aberto && j.id === pub.vencedor ? ganhou(pub) : 0))}` : '');
+  const curto = (j) => esc(j.nome.replace('Robô ', ''));
+  const fim = aberto && temPlacar();
+  poe($('.mesa'), (fim ? placar() : pub.jogadores).map((j) => `<li data-id="${j.id}" class="${(fim ? j.id === pub.vencedor : j.id === age) ? 'davez' : ''} ${!fim && j.fora ? 'fora' : ''}">${retrato(j.quem)}<div><b>${curto(j)}</b><small>${!fim && j.fora ? 'Só mostra' : pontos(j) || `${j.cartas} cartas`}</small></div>${fim && j.id === pub.vencedor ? `<i class="mais">+${ganhou(pub)}</i>` : ''}</li>`).join(''));
+  poe($('.palpites'), ultimos(pub));
   poe($('.pe'), `<span>Rodada ${pub.rodada}</span><span>Sala <b>${p.codigo}</b></span>${botaoSom('bt leve')}`);
   pintarPeoes($('.palcao .barco'), medidas(true));
 }
+/** Os últimos palpites da mesa, do mais novo para o mais antigo. */
+function ultimos(pub) {
+  const curto = (id) => nome(id).replace('Robô ', '');
+  const todos = [...lances(pub).slice(-5), ...(pub.palpite ? [pub.palpite] : [])].reverse();
+  return `<h3>Últimos palpites</h3>${todos.length ? `<ul>${todos.map((h) => {
+    const fim = h.t === 'acusacao' ? (h.certo ? 'Acertou!' : 'Acusou e errou') : h.mostrou ? `${curto(h.mostrou)} mostrou` : h.responde ? `${curto(h.responde)} escolhe` : 'Ninguém tinha!';
+    return `<li class="${h.t === 'palpite' && !h.mostrou && !h.responde ? 'nada' : ''}">${trio(h)}<div><b>${curto(h.de)}</b><small>${fim}</small></div></li>`;
+  }).join('')}</ul>` : '<p>Ninguém deu palpite ainda.</p>'}`;
+}
+
+// As cenas que a TV conta. `data-em` diz em que batida cada pedaço aparece.
+const palco = criarPalco({
+  som, voz,
+  por(c) { revelado = false; const el = $('.cenas'); if (el) { el._html = el.innerHTML = c.leve ? c.html : `${c.html}<button class="bt leve pula" data-faz="pular">Pular</button>`; el.classList.toggle('livre', !!c.leve); } },
+  bater(c, n) { document.querySelectorAll(`.cenas [data-em="${n}"]`).forEach((el) => el.classList.add('ja')); },
+  tirar() { revelado = false; const el = $('.cenas'); if (el) { el._html = el.innerHTML = ''; el.classList.add('livre'); } },
+  aoLivrar: () => { if (!palco.ocupado) $('.pula')?.remove(); setTimeout(pintar); },
+});
+const quemE = (id) => jog(id).quem;
+const autor = (id) => `<div class="autor">${retrato(quemE(id))}<div><b>${nome(id)}</b><small>${carta(quemE(id)).nome}, ${carta(quemE(id)).papel}</small></div></div>`;
+const tresNaMesa = (h) => `<div class="tres">${[h.quem, h.objeto, h.lugar].map((c, i) => cartaVirando(c, { espera: 0, em: i + 1 })).join('')}</div>`;
+/** As falas de cada pessoa se revezam. */
+let revezo = 0;
+const reveza = () => (revezo = 1 - revezo);
+
+const CENAS = {
+  caso: () => ({ t: 'caso', html: `<div class="cena abertura"><p class="etiqueta">Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</p><div class="item">${CASO.arte}</div><h2 data-em="1">${CASO.titulo}</h2><p data-em="1">${CASO.conta}</p><p class="pergunta" data-em="2">${CASO.pergunta}</p></div>`,
+    batidas: [{ som: 'apito', dura: 1.7 }, { fala: ['narrador', p.mesa.noite?.partidas ? 'outra' : 'caso'], pausa: 0.2 }, { fala: ['narrador', 'pergunta'], pausa: 0.7 }] }),
+  vez() {
+    const j = p.pub.jogadores[p.pub.vez];
+    return { t: 'vez', leve: true, html: `<div class="faixa">${retrato(j.quem)}<h2>Vez de ${nome(j.id)}</h2></div>`, batidas: [{ som: 'virou', dura: 0.45 }, { fala: ['narrador', `vez.${j.quem}.${reveza()}`], pausa: 0.9 }] };
+  },
+  palpite(h) {
+    const q = quemE(h.de), quem = h.responde ?? h.mostrou, v = reveza(), n = h.passaram.length;
+    return { t: 'palpite', fica: !!quem, html: `<div class="cena palpite">${autor(h.de)}${tresNaMesa(h)}
+      <ul class="respostas">${h.passaram.map((id, i) => `<li data-em="${4 + i}">${retrato(quemE(id))}<small>não tem</small></li>`).join('')}${quem ? `<li class="tem" data-em="${4 + n}">${retrato(quemE(quem))}<small>tem!</small></li>` : ''}</ul>
+      <h2 data-em="${4 + n}" class="${quem ? '' : 'nada'}">${quem ? `${nome(quem)} vai mostrar uma carta` : 'Ninguém tinha nenhuma!'}</h2></div>`,
+    batidas: [{ som: 'palpite', dura: 0.7 }, { fala: [q, `acho.${h.quem}.${v}`], pausa: 0.1 }, { fala: [q, `com.${h.objeto}`], pausa: 0.1 }, { fala: [q, `em.${h.lugar}`], pausa: 0.6 },
+      ...h.passaram.map(() => ({ som: 'passou', dura: 0.55 })),
+      quem ? { fala: ['narrador', `mostre.${quemE(quem)}`], dura: 1.5 } : { som: 'ninguem', espera: 0.7, fala: ['narrador', `ninguem.${v}`], pausa: 1.2 }] };
+  },
+  mostrou: (h) => ({ t: 'mostrou', html: `<div class="cena mostrou"><div class="troca">${retrato(quemE(h.mostrou))}<div class="passando"><div class="verso">${CARRANCA}</div></div>${retrato(quemE(h.de))}</div><h2>${nome(h.mostrou)} mostrou uma carta</h2><p>Só ${nome(h.de)} viu qual.</p></div>`,
+    batidas: [{ som: 'carta', espera: 0.3, fala: ['narrador', `mostrou.${quemE(h.mostrou)}`], dura: 1.8, pausa: 0.7 }] }),
+  acusacao(h) {
+    const q = quemE(h.de);
+    return { t: 'acusacao', html: `<div class="cena palpite acusa"><p class="etiqueta">Acusação</p>${autor(h.de)}${tresNaMesa(h)}<h2 data-em="4">${h.certo ? '' : 'Errou!'}</h2><p data-em="4">${h.certo ? '' : 'Sai da investigação, mas continua mostrando cartas.'}</p></div>`,
+      batidas: [{ som: 'palpite', espera: 0.5, fala: ['narrador', `acusa.${q}`], pausa: 0.2 }, { fala: [q, `acuso.${h.quem}`], pausa: 0.1 }, { fala: [q, `com.${h.objeto}`], pausa: 0.1 }, { fala: [q, `em.${h.lugar}`], pausa: 1.3 },
+        ...(h.certo ? [] : [{ som: 'erro', espera: 1.5, fala: ['narrador', `errou.${q}`], pausa: 0.8, faz() { $('.cena.acusa')?.classList.add('errou'); tremer($('.palcao')); } }])] };
+  },
+  fim() {
+    const { pub } = p, s = pub.solucao, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), q = quemE(pub.vencedor);
+    return { t: 'fim', fica: true, html: `<div class="cena final ${certo ? '' : 'sobrou'}"><div class="caixa">${ENVELOPE}<div class="carranca">${CASO.arte}</div></div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${tresCartas(s, true)}</div>${historia(s)}${p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Jogar de novo</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button>${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}</div>` : ''}</div>`,
+      batidas: [{ fala: ['narrador', 'envelope'], dura: REVELA, faz(corrido) { if (!corrido) for (const x of CARTAS_SAEM) som.tocar('carta', x); } },
+        { som: 'fim', dura: 1.9, faz() { revelado = true; $('.cena.final')?.classList.add('aberto'); pintarLado(); } },
+        ...(certo ? [{ fala: ['narrador', `venceu.${q}`], pausa: 0.4 }] : [{ fala: ['narrador', 'sobrou'], pausa: 0.1 }, { fala: ['narrador', `restou.${q}`], pausa: 0.4 }]),
+        { fala: ['narrador', `fez.${s.quem}.${s.objeto}`] }, { fala: ['narrador', `em.${s.lugar}`], pausa: 0.3 }, { fala: ['narrador', `motivo.${s.quem}.${(p.mesa.caso ?? 0) % VERSOES}`], pausa: 0.5 }] };
+  },
+  noite() {
+    const topo = placar().filter((j) => j.lugar === 1), um = topo.length === 1;
+    return { t: 'noite', fica: true, html: cenaCampeao(), batidas: [{ fala: ['narrador', um ? 'noite' : 'empate'], dura: 1 }, { som: 'fim', dura: 1.3, faz() { revelado = true; pintarLado(); } }, ...(um ? [{ fala: ['narrador', `nome.${topo[0].quem}`] }] : [])] };
+  },
+};
 
 /** O pódio da noite, com o primeiro no meio. */
 function cenaCampeao() {
   const [a, b, c] = placar().filter((j) => j.pontos), degrau = (j) => (j ? `<div class="degrau n${j.lugar}">${retrato(j.quem)}<b>${esc(j.nome.replace('Robô ', ''))}</b><div><strong>${j.pontos}</strong><small>${j.pontos === 1 ? 'ponto' : 'pontos'}</small></div></div>` : '');
-  return `<div class="cena campeao"><div class="confete" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${((i * 7) % 28) / 10}s;background:${['#ffd24a', '#e4503a', '#2b9db0', '#b79cf2'][i % 4]}"></i>`).join('')}</div>
-    <h2>${venceuNoite()}</h2><div class="podio">${degrau(b)}${degrau(a)}${degrau(c)}</div>${p.souDono ? '<div class="linha"><button class="bt forte" data-faz="comecar">Começar outra noite</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button></div>' : ''}</div>`;
+  return `<div class="cena campeao"><div class="confete" data-em="1" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${((i * 7) % 28) / 10}s;background:${['#ffd24a', '#e4503a', '#2b9db0', '#b79cf2'][i % 4]}"></i>`).join('')}</div>
+    <p class="etiqueta">Placar da noite</p><h2 data-em="1">${venceuNoite()}</h2><div class="podio" data-em="1">${degrau(b)}${degrau(a)}${degrau(c)}</div>${p.souDono ? '<div class="linha"><button class="bt forte" data-faz="comecar">Começar outra noite</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button></div>' : ''}</div>`;
 }
 
-/** Momentos que param a mesa: o caso, a acusação errada, o fim e o pódio. Palpite fica no celular. */
-function pintarCena(pub) {
-  const partida = `${p.mesa.sala}.${p.mesa.partida}`;
-  const grandes = pub.historia.filter((h) => h.t === 'acusacao'), h = grandes[grandes.length - 1], n = grandes.length;
-  if (cena?.partida !== partida) cena = { partida, n, ate: 0, erroAte: 0, fimEm: Infinity, abriu: Date.now(), html: '' };
-  // A história do caso fica até alguém jogar.
-  if (inicio(pub) && Date.now() < cena.abriu + 15000) {
-    poe($('.cenas'), `<div class="cena abertura"><p class="etiqueta">Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</p><div class="item">${CASO.arte}</div><h2>${CASO.titulo}</h2><p>${CASO.conta}</p><p class="pergunta">${CASO.pergunta}</p></div>`);
-    return;
+// ---------------------------------------------------------------- reações
+
+/** A cara de alguém sobe na tela: na TV, em cima da peça da pessoa; no celular, por cima do tabuleiro. */
+function mostrarCara(id, qual) {
+  const area = $('.reacoes'), j = p.pub?.jogadores.find((x) => x.id === id);
+  // Com a TV ligada, no celular aparece só a própria, para confirmar que foi.
+  if (!area || !j || (!p.tv && p.temTv && id !== p.eu.id)) return;
+  const el = document.createElement('div'), r = area.getBoundingClientRect(), n = p.pub.jogadores.indexOf(j);
+  const peca = p.tv ? !palco.coberto && $(`.palcao .peao[data-quem="${j.quem}"]`) : mostraBarco() && $(`.casco .peao[data-quem="${j.quem}"]`);
+  const q = peca && peca.getBoundingClientRect();
+  el.className = 'reacao';
+  el.style.left = `${q ? Math.min(94, Math.max(6, ((q.x + q.width / 2 - r.x) / r.width) * 100)) : ((n + 0.5) / p.pub.jogadores.length) * 100}%`;
+  el.style.top = q ? `${Math.max(16, ((q.y - r.y) / r.height) * 100)}%` : '98%';
+  el.innerHTML = `${CARAS[qual].arte}${q ? '' : `<b>${esc(j.nome.replace('Robô ', ''))}</b>`}`;
+  area.append(el);
+  while (area.children.length > 12) area.firstChild.remove();
+  setTimeout(() => el.remove(), 3200);
+  if (p.tv) {
+    som.tocar('reacao');
+    const li = $(`.mesa li[data-id="${CSS.escape(id)}"]`);
+    if (li) { const x = document.createElement('span'); x.className = 'carinha'; x.innerHTML = CARAS[qual].arte; li.querySelector('.carinha')?.remove(); li.append(x); setTimeout(() => x.remove(), 3200); }
   }
-  if (p.mesa.noite?.fim) { poe($('.cenas'), cenaCampeao()); return; }
-  if (pub.fase === 'fim' && (n === cena.n || h.certo) && Date.now() >= cena.erroAte) {
-    const certo = h?.t === 'acusacao' && h.certo, s = pub.solucao;
-    if (cena.fimEm === Infinity) { cena.fimEm = Date.now(); setTimeout(pintar, REVELA * 1000 + 20); }
-    cena.html = `<div class="cena final ${certo ? '' : 'sobrou'}"><div class="caixa">${ENVELOPE}<div class="carranca">${CASO.arte}</div></div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${tresCartas(s, true)}</div>${historia(s)}${p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Jogar de novo</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button>${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}</div>` : ''}</div>`;
-    cena.ate = Infinity;
-  } else if (n !== cena.n) {
-    cena.n = n;
-    cena.ate = Date.now() + 3500;
-    if (pub.fase === 'fim') { cena.erroAte = Date.now() + ERRO * 1000; setTimeout(pintar, ERRO * 1000 + 10); }
-    cena.html = `<div class="cena errou"><h2>${nome(h.de)} acusou e errou</h2><p>Sai da investigação, mas continua mostrando cartas.</p></div>`;
-  }
-  poe($('.cenas'), Date.now() < cena.ate ? cena.html : '');
+}
+function abrirCaras(abre) {
+  const el = $('.caras');
+  if (!el) return;
+  el.hidden = !abre;
+  $('.reagir')?.setAttribute('aria-expanded', String(!!abre));
 }
 
 // --------------------------------------------------------- vídeo de como se joga
@@ -529,20 +622,23 @@ function ouvirSala() {
 }
 /** Compara a mesa com a da última vez e toca o que aconteceu, em ordem. Dado e passos soam com a animação. */
 function ouvirPartida(pub) {
+  // A TV toca junto com cada cena. O celular espera a TV contar para dar os seus sinais.
+  if (!p.tv && p.olhandoTv && ouvido?.partida === `${p.mesa.sala}.${p.mesa.partida}`) return;
   const antes = ouvido, partida = `${p.mesa.sala}.${p.mesa.partida}`, h = lances(pub), age = p.quemAge(), fila = [];
   const falta = pub.fase === 'fim' ? null : segundos(), resta = falta && falta <= 5 ? falta : null;
   ouvido = { partida, passo: pub.passo, n: h.length, fase: pub.fase, vez: pub.vez, resta, noite: !!p.mesa.noite?.fim };
   if (!antes) return; // A página acabou de abrir no meio da partida.
   const nova = antes.partida !== partida;
   if (!nova && resta && resta !== antes.resta && (p.tv || age === p.eu.id)) som.tocar('tique');
+  if (p.tv) return;
   if (!nova && ouvido.noite && !antes.noite) som.tocar('fim');
   if (!nova && antes.passo === pub.passo) return;
-  if (nova) fila.push('apito');
+  if (nova) { if (!p.mesa.narra) fila.push('apito'); }
   else {
     if (pub.fase === 'mostrar' && antes.fase !== 'mostrar') fila.push('palpite');
     for (const x of h.slice(antes.n)) {
       if (x.t === 'acusacao') {
-        if (!x.certo) { fila.push('erro'); if (p.tv) tremer($('.palcao')); else if (!p.temTv || x.de === p.eu.id) tremer($('.jogo')); }
+        if (!x.certo) { fila.push('erro'); if (!p.temTv || x.de === p.eu.id) tremer($('.jogo')); }
         continue;
       }
       if (antes.fase !== 'mostrar') fila.push('palpite');
@@ -550,14 +646,14 @@ function ouvirPartida(pub) {
     }
   }
   if (pub.fase === 'fim' && antes.fase !== 'fim') {
-    const ini = acabouNoErro(pub) ? ERRO : 0;
-    if (p.tv || !p.temTv) for (const s of CARTAS_SAEM) som.tocar('carta', ini + s);
-    som.tocar('fim', ini + REVELA);
+    const ini = acabouNoErro(pub) && !p.mesa.narra ? ERRO : 0;
+    if (!p.temTv) for (const s of CARTAS_SAEM) som.tocar('carta', ini + s);
+    som.tocar('fim', p.mesa.narra ? 0 : ini + REVELA);
   }
   if (pub.fase === 'rolar' && (nova || antes.fase !== 'rolar' || antes.vez !== pub.vez)) {
-    if (p.tv) fila.push('virou'); else if (age === p.eu.id) fila.push('vez');
+    if (age === p.eu.id) fila.push('vez');
   }
-  if (pub.fase === 'mostrar' && antes.fase !== 'mostrar' && !p.tv && age === p.eu.id) fila.push('pedido');
+  if (pub.fase === 'mostrar' && antes.fase !== 'mostrar' && age === p.eu.id) fila.push('pedido');
   som.seguir(fila);
 }
 
@@ -575,7 +671,8 @@ function pintar() {
   const t = p.tela, chave = `${p.tv ? 'tv.' : ''}${t}`;
   if (t === 'sala' || p.tv) adiantarBarco();
   if (t === 'sala') ouvirSala();
-  if (p.tv && t !== 'jogo') { telaAtual = chave; poe(app, telaTvSala()); return; }
+  if (p.tv) { voz.preparar('narrador'); for (const j of p.mesa?.jogadores ?? []) voz.preparar(j.quem); }
+  if (p.tv && t !== 'jogo') { if (telaAtual !== chave) { palco.esvaziar(); contada = null; } telaAtual = chave; poe(app, telaTvSala()); return; }
   if (t === 'jogo') {
     if (telaAtual !== chave) {
       fecharAula();
@@ -645,6 +742,9 @@ const FAZ = {
   comecar: () => { fechar(); p.comecar(); },
   voltarsala: () => { fechar(); p.voltarParaSala(); },
   encerrarnoite: () => p.encerrarNoite(),
+  pular: () => palco.pular(),
+  caras: () => abrirCaras($('.caras').hidden),
+  cara: (d) => { if (p.reagir(d.id)) abrirCaras(false); },
   aula: abrirAula, aulafecha: fecharAula,
   aulapausa() {
     if (aula.acabou) aula.repetir(); else if (aula.parada) aula.seguir(); else aula.pausar();
@@ -680,6 +780,7 @@ const FAZ = {
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-faz]');
+  if (!b || !b.dataset.faz.startsWith('cara')) abrirCaras(false);
   if (b) return FAZ[b.dataset.faz](b.dataset);
   const no = e.target.closest('.escolhendo .aceso');
   if (no && p.minhaAcao) jogar({ t: 'andar', para: no.dataset.no });

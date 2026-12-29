@@ -220,3 +220,15 @@ export const peao = (id) => `<g class="peao" data-quem="${id}"><rect x="-17" y="
   <clipPath id="ficha-${id}"><rect x="-15.500" y="-15.500" width="31" height="31" rx="7.500"/></clipPath>
   <g clip-path="url(#ficha-${id})"><rect x="-16" y="-16" width="32" height="32" fill="${carta(id).cor}"/><g transform="translate(-16 -15.500) scale(.32)">${PESSOAS[id]()}</g></g></g>`;
 
+
+// As caras que os celulares mandam para a TV.
+const cara = (cor, dentro) => `<svg viewBox="0 0 100 100" aria-hidden="true"><g stroke="${T}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"><circle cx="50" cy="50" r="44" fill="${cor}"/>${dentro}</g></svg>`;
+const olho = (x, y, r = 5.5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${T}" stroke="none"/>`;
+export const CARAS = {
+  riso: { nome: 'Rindo', arte: cara('#ffd24a', '<path d="M22 42q9-12 18 0M60 42q9-12 18 0"/><path d="M24 56h52q-3 27-26 27T24 56z" fill="#a5301f"/><path d="M34 73q16-9 32 0-6 10-16 10t-16-10z" fill="#ff8f86" stroke="none"/>') },
+  susto: { nome: 'Assustado', arte: cara('#8fd3e8', `<circle cx="33" cy="42" r="12" fill="#fff"/><circle cx="67" cy="42" r="12" fill="#fff"/>${olho(33, 42, 4.5)}${olho(67, 42, 4.5)}<ellipse cx="50" cy="73" rx="10" ry="13" fill="#a5301f"/><path d="M20 23l12-5M80 23l-12-5"/>`) },
+  duvida: { nome: 'Desconfiado', arte: cara('#ffb45c', `<path d="M20 35h24M57 27q11-8 23 1"/><path d="M22 46h20M58 46h20" stroke-width="4"/>${olho(36, 49)}${olho(72, 49)}<path d="M33 73q18-9 32 1"/>`) },
+  mentira: { nome: 'Mentira!', arte: cara('#a9dd8f', `${olho(32, 40)}${olho(62, 40)}<path d="M24 28l15 4M70 28l-15 4"/><path d="M44 50q2-7 9-6l40-5q6 1 5 7t-7 6l-38 6q-9 0-9-8z" fill="#f0a07a"/><path d="M32 74q14 8 28 0"/>`) },
+  raiva: { nome: 'Bravo', arte: cara('#f0705a', `<path d="M20 32l22 11M80 32L58 43"/>${olho(35, 51)}${olho(65, 51)}<path d="M30 76q20-17 40 0"/>`) },
+  choro: { nome: 'Chorando', arte: cara('#ffd24a', '<path d="M22 44q9 8 18 0M60 44q9 8 18 0M24 32l14-5M76 32l-14-5"/><path d="M27 52q-8 14 0 19 8-5 0-19zM73 52q-8 14 0 19 8-5 0-19z" fill="#4fa9e0" stroke-width="3.5"/><path d="M38 78q12-13 24 0"/>') },
+};

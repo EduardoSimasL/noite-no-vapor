@@ -77,6 +77,8 @@ export const SONS = {
   pedido: { diz: 'Querem ver uma carta sua', passa: 0.6, faz(k, t) { for (const [x, v] of [[0, 0.52], [0.15, 0.45], [0.3, 0.62]]) { k.sopro(t + x, 0.05, v, { f: 1000, q: 0.9 }); k.tom(t + x, 330, 0.11, v, { forma: 'triangle', ate: 170 }); } } },
   carta: { diz: 'Uma carta foi mostrada', passa: 0.5, faz(k, t) { k.sopro(t, 0.2, 0.85, { f: 900, ate: 5200, q: 0.9, ataque: 0.07 }); k.sopro(t + 0.17, 0.04, 0.95, { f: 3200, q: 1.2 }); k.tom(t + 0.19, 1319, 0.35, 0.22); } },
   ninguem: { diz: 'Ninguém tinha nenhuma das três', passa: 1.2, faz(k, t) { [220, 311, 466].forEach((f, i) => metal(k, t + i * 0.16, f, 1.3 - i * 0.16, 0.23, { corte: 1200, ataque: 0.2, ate: f * 1.03 })); } },
+  passou: { diz: 'Alguém não tinha nenhuma das três', passa: 0.5, faz(k, t) { k.sopro(t, 0.05, 0.6, { f: 700, q: 0.9 }); k.tom(t, 220, 0.14, 0.5, { forma: 'triangle', ate: 120 }); } },
+  reacao: { diz: 'Uma cara apareceu', passa: 0.2, faz(k, t) { k.tom(t, 420, 0.11, 0.3, { ate: 980 }); k.tom(t + 0.09, 1250, 0.09, 0.14); } },
   tique: { diz: 'Tempo acabando, últimos 5 segundos', passa: 0.1, faz(k, t) { k.tom(t, 1250, 0.08, 0.5, { forma: 'triangle' }); k.sopro(t, 0.03, 0.8, { f: 4000 }); } },
   erro: { diz: 'Acusação errada', passa: 1.7, faz(k, t) { [[392, 0.26], [370, 0.26], [349, 0.26], [311, 0.95]].forEach(([f, dura], i) => { metal(k, t + i * 0.27, f, dura, 0.3, { ate: i === 3 ? f * 0.86 : f }); metal(k, t + i * 0.27, f / 2, dura, 0.18); }); } },
   fim: { diz: 'Fim: alguém venceu', passa: 2.5, faz(k, t) {
@@ -125,6 +127,18 @@ export function criarSom({ mudo = false, aoMudar }) {
       ctx.resume().catch(() => {});
     },
     tocar(nome, espera = 0, opc) { if (som.pronto && !mudo) mesa.tocar(nome, ctx.currentTime + 0.01 + espera, opc); },
+    /** Um áudio pronto, como a voz da TV. Decodificar leva um instante; `aoTocar` recebe como interromper. */
+    clipe(bytes, aoTocar = () => {}) {
+      if (!som.pronto || mudo) return;
+      const toca = (audio) => {
+        const fonte = ctx.createBufferSource();
+        fonte.buffer = audio;
+        fonte.connect(mesa.volume);
+        fonte.start();
+        aoTocar(() => { try { fonte.stop(); } catch { /* já acabou */ } });
+      };
+      ctx.decodeAudioData(bytes, toca, () => {})?.catch?.(() => {});
+    },
     /** Toca vários sem um atropelar o outro. */
     seguir(nomes) { let t = 0; for (const n of nomes) { som.tocar(n, t); t += SONS[n].passa; } },
   };

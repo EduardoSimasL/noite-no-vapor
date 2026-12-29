@@ -203,7 +203,7 @@ export function publico(e) {
     jogadores: e.jogadores.map((j) => ({ ...j, cartas: e.maos[j.id].length })),
     mesa: e.mesa, pos: e.pos, vez: e.vez, rodada: e.rodada, passo: e.passo,
     fase: e.fase, dado: e.dado, chamado: e.chamado, palpite: e.palpite, andou: e.andou,
-    historia: e.historia.slice(-80), vencedor: e.vencedor,
+    historia: e.historia.slice(-80), total: e.historia.length, vencedor: e.vencedor,
     ...(e.fase === 'fim' ? { solucao: e.solucao, maos: e.maos } : {}),
   };
 }

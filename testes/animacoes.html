@@ -66,8 +66,16 @@ async function nova(p, prepara = () => {}, historia = false) {
   e.vez = e.jogadores.indexOf(eu);
   prepara(e, eu);
   p.mudou();
-  if (!historia) { await espera(700); cel.contentDocument.querySelector('#folha [data-faz=fechar]')?.click(); await espera(1500); }
+  if (!historia) { await espera(300); tv.contentDocument.querySelector('.pula')?.click(); await espera(1800); }
   return [e, eu];
+}
+/** Espera a TV terminar de contar, e mais um pouco. */
+const contou = async (resto = 1500) => { await espera(400); await ate(() => !p.mesa.cena, 45000); await espera(resto); };
+/** Um palpite de quem joga, parado no cômodo. */
+async function palpite(p, trio) {
+  const [e, eu] = await nova(p, (x, j) => { x.pos[j.quem] = x.solucao.lugar; x.fase = 'palpite'; });
+  R.aplicar(e, eu.id, { t: 'palpite', ...trio(e, R.privado(e, eu.id).mao) });
+  p.mudou();
 }
 const errada = (e) => ({ ...e.solucao, t: 'acusar', quem: R.SUSPEITOS.find((s) => s.id !== e.solucao.quem).id });
 
@@ -75,7 +83,30 @@ const CENAS = [
   ['História do caso', 'Nas duas telas: a morte do Coronel.', async (p) => {
     olhar('#tv');
     await nova(p, undefined, true);
-    await espera(8000);
+    await contou();
+  }],
+  ['Palpite', 'Na TV: o personagem fala o palpite, as cartas viram junto, e a mesa responde.', async (p) => {
+    olhar('#tv');
+    await palpite(p, (e, minhas) => ({ quem: R.SUSPEITOS.find((s) => s.id !== e.solucao.quem && !minhas.includes(s.id)).id, objeto: e.solucao.objeto }));
+    await contou(0);
+    await ate(() => p.pub.fase === 'agir', 15000);
+    await contou();
+  }],
+  ['Ninguém tinha', 'Na TV: um por um passa, e ninguém tem nenhuma das três.', async (p) => {
+    olhar('#tv');
+    await palpite(p, (e) => ({ quem: e.solucao.quem, objeto: e.solucao.objeto }));
+    await contou();
+  }],
+  ['Caras', 'No celular você toca numa cara, e ela sobe na TV em cima da sua peça.', async (p) => {
+    olhar('#tv');
+    await nova(p);
+    for (const c of ['riso', 'duvida', 'mentira', 'raiva', 'choro', 'susto']) {
+      cel.contentDocument.querySelector('.reagir').click();
+      await espera(500);
+      cel.contentDocument.querySelector(`.caras [data-id=${c}]`).click();
+      await espera(1100);
+    }
+    await espera(1500);
   }],
   ['Carta mostrada', 'No celular: alguém mostra uma carta para você, e ela vira.', async (p) => {
     olhar('#celular');
@@ -83,7 +114,7 @@ const CENAS = [
     const minhas = R.privado(e, eu.id).mao, quem = R.SUSPEITOS.find((s) => s.id !== e.solucao.quem && !minhas.includes(s.id)).id;
     R.aplicar(e, eu.id, { t: 'palpite', quem, objeto: e.solucao.objeto });
     p.mudou();
-    await ate(() => cel.contentDocument.querySelector('dialog[open] .vira'), 15000);
+    await ate(() => cel.contentDocument.querySelector('dialog[open] .vira'), 30000);
     await espera(3500);
   }],
   ['Acusação errada', 'Nas duas telas: a acusação errada faz tremer, e a TV pisca em vermelho.', async (p) => {
@@ -91,14 +122,14 @@ const CENAS = [
     const [e, eu] = await nova(p);
     R.aplicar(e, eu.id, errada(e));
     p.mudou();
-    await espera(4200);
+    await contou();
   }],
   ['Envelope: resolveu o caso', 'Na TV: o envelope abre, as cartas viram e só depois aparece quem venceu.', async (p) => {
     olhar('#tv');
     const [e, eu] = await nova(p);
     R.aplicar(e, eu.id, { t: 'acusar', ...e.solucao });
     p.mudou();
-    await espera(7500);
+    await contou();
   }],
   ['Envelope: só sobrou um', 'Na TV: o último erro, e depois o envelope explica por que quem sobrou venceu.', async (p) => {
     olhar('#tv');
@@ -109,13 +140,14 @@ const CENAS = [
       R.aplicar(e, j.id, errada(e));
     }
     p.mudou();
-    await espera(10500);
+    await contou();
   }],
   ['Pódio da noite', 'Depois de várias partidas: quem venceu a noite.', async (p) => {
     olhar('#tv');
     const [e, eu] = await nova(p);
     R.aplicar(e, eu.id, { t: 'acusar', ...e.solucao });
     p.mudou();
+    await espera(300);
     e.jogadores.forEach((j, i) => { p.mesa.noite.pontos[j.id] = j === eu ? 7 : 3 + (i % 2); });
     p.encerrarNoite();
     await espera(7000);

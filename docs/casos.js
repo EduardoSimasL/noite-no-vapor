@@ -22,7 +22,7 @@ const MOTIVOS = {
 /** Cada partida usa o motivo seguinte, para a mesma pessoa não repetir logo. */
 export const VERSOES = 3;
 
-const FEZ = {
+export const FEZ = {
   serrote: 'atacou o Coronel com o serrote', rede: 'pegou o Coronel de surpresa com a corda', carrinho: 'acertou o Coronel com o remo',
   farinha: 'pôs veneno no café do Coronel', guardachuva: 'acertou o Coronel com o lampião', cobertor: 'atacou o Coronel com a faca de peixe',
 };

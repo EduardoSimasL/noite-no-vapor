@@ -1,0 +1,35 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vozes do Noite no Vapor</title>
+<link rel="stylesheet" href="../docs/estilo.css">
+<style>body{padding:20px;overflow:auto}main{max-width:900px;margin:auto;display:grid;gap:14px}h1{font-size:38px}section{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center;background:var(--noite2);border-radius:12px;padding:12px}section>svg{width:72px;height:72px;border-radius:12px}h2{color:var(--luz);font-size:28px}.linha{flex-wrap:wrap}.linha .bt{flex:none}details{grid-column:1/-1}details button{display:block;background:none;border:0;padding:8px 0;text-align:left;text-decoration:underline}#diz{position:sticky;top:0;background:var(--noite);padding:10px 0;min-height:44px;color:var(--luz)}</style>
+<main><h1>Vozes da TV</h1><p id="diz">Toque para ouvir.</p></main>
+<script type="module">
+import { FALAS } from '../arte/falas.mjs';
+import { retrato } from '../docs/arte.js';
+import { CASO } from '../docs/casos.js';
+import { LUGARES, OBJETOS, SUSPEITOS, carta } from '../docs/regras.js';
+import { criarSom } from '../docs/som.js';
+import { criarVoz } from '../docs/voz.js';
+const som = criarSom({ aoMudar() {} }), voz = criarVoz(som, (q) => fetch(`../docs/vozes/${q}.mp3`).then((r) => r.arrayBuffer()));
+const main = document.querySelector('main'), diz = document.querySelector('#diz'), um = (l) => l[Math.floor(Math.random() * l.length)];
+Object.assign(window, { som, voz });
+function tocar(quem, falas) {
+  som.acordar();
+  voz.calar();
+  diz.textContent = falas.map((f) => FALAS[quem][2][f]).join(' ');
+  // O primeiro toque ainda está liberando o áudio.
+  setTimeout(() => { let t = 0; for (const f of falas) t = voz.falar(quem, f, t + 0.1); }, som.pronto ? 0 : 200);
+}
+const trio = (comeco) => [comeco, `com.${um(OBJETOS).id}`, `em.${um(LUGARES).id}`];
+for (const quem in FALAS) {
+  voz.preparar(quem);
+  const s = document.createElement('section'), nar = quem === 'narrador';
+  const alguem = () => um(SUSPEITOS).id;
+  const botoes = nar
+    ? { 'História': () => ['caso', 'pergunta'], 'Vez': () => [`vez.${alguem()}.${um([0, 1])}`], 'Resposta': () => { const x = alguem(); return [`mostre.${x}`, `mostrou.${x}`]; }, 'Ninguém tinha': () => [`ninguem.${um([0, 1])}`], 'Errou': () => { const x = alguem(); return [`acusa.${x}`, `errou.${x}`]; }, 'Fim': () => { const x = alguem(); return ['envelope', `venceu.${alguem()}`, `fez.${x}.${um(OBJETOS).id}`, `em.${um(LUGARES).id}`, `motivo.${x}.${um([0, 1, 2])}`]; } }
+    : { Palpite: () => trio(`acho.${alguem()}.${um([0, 1])}`), 'Acusação': () => trio(`acuso.${alguem()}`) };
+  s.innerHTML = `${nar ? CASO.arte : retrato(quem)}<div><h2>${nar ? 'Narrador' : carta(quem).nome}</h2><small>Voz ${FALAS[quem][0]}</small><div class="linha"></div></div><details><summary>Todas as falas</summary></details>`;
+  for (const [nome, falas] of Object.entries(botoes)) { const b = document.createElement('button'); b.className = 'bt'; b.textContent = nome; b.onclick = () => tocar(quem, falas()); s.querySelector('.linha').append(b); }
+  for (const [f, texto] of Object.entries(FALAS[quem][2])) { const b = document.createElement('button'); b.textContent = texto; b.onclick = () => tocar(quem, [f]); s.querySelector('details').append(b); }
+  main.append(s);
+}
+</script></html>
