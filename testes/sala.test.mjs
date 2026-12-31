@@ -110,13 +110,13 @@ test('a TV abre primeiro e só ela organiza: celular nenhum põe robô, tira gen
   assert.ok(tv.souDono && !a.souDono && !b.souDono);
   for (const p of [a, b]) {
     assert.ok(!p.organizo && p.organizador === null);
-    p.porRobo(); p.tirar(a.eu.id); p.comecar(); p.voltarParaSala(); p.encerrarNoite();
+    p.porRobo(); p.tirar(a.eu.id); p.comecar(); p.voltarParaSala(); p.encerrarNoite(); p.escolherCenario('estacao');
   }
   // Uma página antiga ainda manda o pedido: a TV não obedece.
   const dono = tv.cofre.pk;
   a.canal.enviar({ v: 1, t: 'ficha', de: a.eu.id, nome: 'Ana', quem: a.eu.quem, pk: a.cofre.pk, ver: 2, ordem: await a.cofre.fechar(dono, { n: 'x', faz: 'comecar' }) });
   await espera(200);
-  assert.deepEqual([tv.mesa.etapa, tv.mesa.jogadores.length], ['sala', 2]);
+  assert.deepEqual([tv.mesa.etapa, tv.mesa.jogadores.length, tv.mesa.cenario, b.mesa.cenario], ['sala', 2, 'barco', 'barco']);
   tv.porRobo();
   await ate(() => b.mesa.jogadores.length === 3, 'robô posto na TV');
   a.sair();
@@ -186,6 +186,50 @@ test('quem sai no meio vira robô; se for o dono, a partida continua com outro',
   await ate(() => resto.every((p) => p.mesa.partida === 2 && p.priv && p.pub.fase !== 'fim'), 'segunda partida');
   assert.equal(dono.pub.jogadores.length, 3);
   resto.forEach((p) => p.encerrar());
+});
+
+test('sala: quem comanda escolhe o cenário, e ele fica com a mesa até alguém trocar', async () => {
+  const rede = novaRede(), [a, b, c] = await mesaPronta(rede, 3), todos = [a, b, c], em = (qual) => todos.every((p) => p.mesa.cenario === qual);
+  assert.ok(em('barco'));
+  b.escolherCenario('estacao');
+  a.escolherCenario('lua');
+  await espera(100);
+  assert.ok(em('barco'), 'só quem comanda escolhe, e só o que existe');
+  a.escolherCenario('estacao');
+  await ate(() => em('estacao'), 'a escolha chegou a todos');
+  // A TV assume a sala e continua na estação.
+  const m = caixa(), tv = aparelho(rede, m);
+  tv.assistir(a.codigo);
+  await ate(() => tv.souDono && todos.every((p) => p.mesa.dono === tv.id), 'a TV assumiu');
+  todos.push(tv);
+  assert.ok(em('estacao'));
+  tv.comecar();
+  await ate(() => [a, b, c].every((p) => p.priv), 'mãos');
+  tv.escolherCenario('barco');
+  await espera(100);
+  assert.ok(em('estacao'), 'no meio da partida não muda');
+  // A TV cai, um celular assume, e ela volta.
+  tv.canal.mudo = true;
+  clearInterval(tv.relogio);
+  await ate(() => [a, b, c].some((p) => p.souDono), 'um celular assumiu');
+  assert.ok(em('estacao'));
+  tv.canal.mudo = false;
+  tv.ligarRelogio();
+  await ate(() => tv.souDono && [a, b, c].every((p) => p.mesa.dono === tv.id), 'a TV voltou');
+  assert.ok(em('estacao'));
+  const robos = [a, b, c].map(joga);
+  await ate(() => todos.every((p) => p.pub?.fase === 'fim'), 'fim', 20000);
+  robos.forEach(clearInterval);
+  // Jogar de novo mantém; na sala, dá para trocar.
+  tv.comecar();
+  await ate(() => todos.every((p) => p.mesa.partida === 2 && p.tela === 'jogo'), 'segunda partida');
+  assert.ok(em('estacao'));
+  tv.completo.fase = 'fim';
+  tv.mudou();
+  tv.voltarParaSala();
+  tv.escolherCenario('barco');
+  await ate(() => em('barco') && todos.every((p) => p.tela === 'sala'), 'trocou na sala');
+  todos.forEach((p) => p.encerrar());
 });
 
 test('sala: robôs, personagem trocado, código errado, partida em andamento, recarregar', async () => {

@@ -7,16 +7,17 @@
 // disso entra neste repositório. O jogo só leva os áudios prontos.
 //
 // As falas vão uma atrás da outra em docs/vozes/narrador.mp3, e docs/vozes/indice.js
-// diz onde cada uma começa, em bytes, e quanto dura.
+// diz onde cada uma começa, em bytes, e quanto dura. As que só existem na estação
+// ficam em estacao.mp3 e estacao.js: a TV só baixa quando alguém joga lá.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { FALAS, RITMO, VOZ } from './falas.mjs';
+import { FALAS, FALAS_ESTACAO, RITMO, VOZ } from './falas.mjs';
 
 if (process.argv.includes('--contar')) {
-  console.log(VOZ, Object.keys(FALAS).length, 'falas,', Object.values(FALAS).join('').length, 'letras');
+  for (const [onde, f] of [['barco', FALAS], ['estação', FALAS_ESTACAO]]) console.log(VOZ, onde, Object.keys(f).length, 'falas,', Object.values(f).join('').length, 'letras');
   process.exit();
 }
 
@@ -38,18 +39,22 @@ async function preparar(wav) {
   return [mp3, pcm.length / 2 / 24000];
 }
 
-const partes = [], onde = {};
-let ini = 0;
-// As falas vêm uma por vez, por causa do contador de gasto; só a compressão é em paralelo.
-const wavs = Object.entries(FALAS).map(([nome, texto]) => [nome, sintetizar(texto, `pt-BR-Chirp3-HD-${VOZ}`, RITMO)]);
-while (wavs.length) {
-  const lote = wavs.splice(0, 6);
-  const prontos = await Promise.all(lote.map(([, wav]) => preparar(wav)));
-  prontos.forEach(([mp3, dura], i) => { onde[lote[i][0]] = [ini, mp3.length, +dura.toFixed(2)]; partes.push(mp3); ini += mp3.length; });
+async function gravar(falas, arquivo, escrever) {
+  const partes = [], onde = {};
+  let ini = 0;
+  // As falas vêm uma por vez, por causa do contador de gasto; só a compressão é em paralelo.
+  const wavs = Object.entries(falas).map(([nome, texto]) => [nome, sintetizar(texto, `pt-BR-Chirp3-HD-${VOZ}`, RITMO)]);
+  while (wavs.length) {
+    const lote = wavs.splice(0, 6);
+    const prontos = await Promise.all(lote.map(([, wav]) => preparar(wav)));
+    prontos.forEach(([mp3, dura], i) => { onde[lote[i][0]] = [ini, mp3.length, +dura.toFixed(2)]; partes.push(mp3); ini += mp3.length; });
+  }
+  const audio = Buffer.concat(partes);
+  writeFileSync(`${pasta}${arquivo}.mp3`, audio);
+  // A marca vai no endereço do áudio: sem ela, um índice novo poderia cortar um áudio antigo guardado no navegador.
+  const marca = createHash('sha1').update(audio).digest('hex').slice(0, 8);
+  escrever(`// Feito por arte/vozes.mjs. Fala: [início em bytes, tamanho, segundos].\nexport const MARCA = '${marca}';\n`, JSON.stringify(onde));
+  console.log(arquivo, partes.length, 'falas,', Math.round(ini / 1024), 'KB,', Math.round(Object.values(onde).reduce((s, x) => s + x[2], 0)), 's');
 }
-const audio = Buffer.concat(partes);
-writeFileSync(`${pasta}narrador.mp3`, audio);
-// A marca vai no endereço do áudio: sem ela, um índice novo poderia cortar um áudio antigo guardado no navegador.
-const marca = createHash('sha1').update(audio).digest('hex').slice(0, 8);
-writeFileSync(`${pasta}indice.js`, `// Feito por arte/vozes.mjs. Fala: [início em bytes, tamanho, segundos].\nexport const MARCA = '${marca}';\nexport const VOZES = { narrador: ${JSON.stringify(onde)} };\n`);
-console.log(partes.length, 'falas,', Math.round(ini / 1024), 'KB,', Math.round(Object.values(onde).reduce((s, x) => s + x[2], 0)), 's');
+await gravar(FALAS, 'narrador', (topo, onde) => writeFileSync(`${pasta}indice.js`, `${topo}export const VOZES = { narrador: ${onde} };\n`));
+await gravar(FALAS_ESTACAO, 'estacao', (topo, onde) => writeFileSync(`${pasta}estacao.js`, `${topo}export const FALAS = ${onde};\n`));

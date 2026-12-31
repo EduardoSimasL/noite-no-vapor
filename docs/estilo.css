@@ -57,6 +57,16 @@ svg { display: block; }
 .elenco button:disabled { opacity: .28; }
 .elenco svg { display: block; width: 100%; height: 56px; }
 .dica { color: var(--suave); font-size: 15px; font-weight: 500; }
+.cenarios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cenarios > * { position: relative; display: block; overflow: hidden; padding: 0; text-align: left; border: 3px solid transparent; border-radius: 12px; background: var(--noite2); color: var(--suave); }
+.cenarios > .este { grid-column: 1 / -1; display: flex; align-items: center; }
+.cenarios img { display: block; width: 100%; height: auto; }
+.cenarios > .este img { width: 44%; }
+.cenarios span { display: block; padding: 6px 10px 8px; line-height: 1.2; }
+.cenarios b { display: block; font-size: 17px; color: var(--creme); }
+.cenarios small { font-size: 13.5px; font-weight: 500; }
+.cenarios [aria-pressed=true] { border-color: var(--luz); color: var(--creme); }
+.cenarios [aria-pressed=false] img { opacity: .6; }
 
 /* ------------------------------------------------------------- partida */
 .jogo { height: var(--alto); display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; padding-top: env(safe-area-inset-top); }
@@ -75,7 +85,7 @@ svg { display: block; }
 .painel p { text-wrap: pretty; }
 .painel .miudo { font-size: 14px; font-weight: 500; }
 .destinos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.destinos button { min-height: 44px; border: 2px solid var(--tinta); border-radius: 8px; background: none; color: var(--tinta); font-size: 14px; font-weight: 600; padding: 0 2px; }
+.destinos button { min-height: 44px; border: 2px solid var(--tinta); border-radius: 8px; background: none; color: var(--tinta); font-size: clamp(12.5px, 3.6vw, 14px); line-height: 1.15; font-weight: 600; padding: 0 2px; }
 .destinos button.da { background: var(--luz); font-weight: 700; }
 .tirou { display: flex; align-items: center; gap: 12px; }
 .facinha { width: 50px; flex: none; }
@@ -213,6 +223,8 @@ dialog[open] { animation: subir .22s ease-out; }
 .tvsala .entrada { display: grid; gap: 1.4vw; justify-items: start; }
 .tvsala .gente { grid-template-columns: 1fr 1fr; gap: 1vw; width: 100%; margin-top: 2vw; } .tvsala .gente li { padding: .6vw; border-radius: 1vw; gap: 1vw; } .tvsala .gente svg { width: 5vw; height: 5vw; border-radius: .7vw; } .tvsala .gente small { font-size: 1.3vw; }
 .tvsala .bt { font-size: max(15px, 1.4vw); }
+.tvsala .cenarios { width: 100%; max-width: 34vw; gap: 1vw; } .tvsala .cenarios > .este { display: block; grid-column: auto; } .tvsala .cenarios > .este img { width: 100%; }
+.tvsala .cenarios b { font-size: 1.6vw; } .tvsala .cenarios small { font-size: 1.15vw; } .tvsala .cenarios span { padding: .4vw .8vw .6vw; }
 .cheia { position: fixed; right: 1vw; bottom: 1vw; display: flex; align-items: center; opacity: .85; }
 .som { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .som svg { width: 1.35em; height: 1.35em; flex: none; }

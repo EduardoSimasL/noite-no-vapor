@@ -3,12 +3,12 @@
 
 export const T = '#1b1230';
 const n1 = (v) => +v.toFixed(1);
-const tr = (w = 1.5) => `stroke="${T}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
-const ret = (x, y, l, a, r, cor, w = 1.5) => `<rect x="${x}" y="${y}" width="${l}" height="${a}" rx="${r}" fill="${cor}" ${tr(w)}/>`;
-const bola = (x, y, r, cor, w = 1.5) => `<circle cx="${n1(x)}" cy="${n1(y)}" r="${r}" fill="${cor}" ${tr(w)}/>`;
-const brilho = (d, w = 1.4, o = 0.55) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" opacity="${o}"/>`;
-const volta = (n, f) => Array.from({ length: n }, (_, i) => f((i / n) * 360, i)).join('');
-const polar = (g, r) => [Math.cos((g * Math.PI) / 180) * r, Math.sin((g * Math.PI) / 180) * r];
+export const tr = (w = 1.5) => `stroke="${T}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+export const ret = (x, y, l, a, r, cor, w = 1.5) => `<rect x="${x}" y="${y}" width="${l}" height="${a}" rx="${r}" fill="${cor}" ${tr(w)}/>`;
+export const bola = (x, y, r, cor, w = 1.5) => `<circle cx="${n1(x)}" cy="${n1(y)}" r="${r}" fill="${cor}" ${tr(w)}/>`;
+export const brilho = (d, w = 1.4, o = 0.55) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" opacity="${o}"/>`;
+export const volta = (n, f) => Array.from({ length: n }, (_, i) => f((i / n) * 360, i)).join('');
+export const polar = (g, r) => [Math.cos((g * Math.PI) / 180) * r, Math.sin((g * Math.PI) / 180) * r];
 
 // ---------------------------------------------------------------- comando
 

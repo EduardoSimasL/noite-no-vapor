@@ -8,6 +8,7 @@
 import * as R from './regras.js';
 import { pensar } from './robo.js';
 import { VERSOES } from './casos.js';
+import { CENARIOS } from './cenario.js';
 import { confiavel } from './rede.js';
 
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -144,7 +145,7 @@ export class Partida {
     this.codigo = codigo;
     this.jaEntrei = true;
     this.mesa = {
-      sala: novoId(), epoca: 1, seq: 0, dono: this.id, donoPk: this.cofre.pk, reserva: null, etapa: 'sala', partida: 0, tv: this.tv, expulsos: [],
+      sala: novoId(), epoca: 1, seq: 0, dono: this.id, donoPk: this.cofre.pk, reserva: null, etapa: 'sala', cenario: CENARIOS[0].id, partida: 0, tv: this.tv, expulsos: [],
       jogadores: this.tv ? [] : [{ id: this.eu.id, nome: this.eu.nome, quem: R.SUSPEITOS[R.sorteio(R.SUSPEITOS.length)].id, pk: this.cofre.pk, ver: VERSAO }], pub: null,
     };
   }
@@ -189,6 +190,12 @@ export class Partida {
     if (id === this.organizador || this.mesa.etapa !== 'sala') return;
     this.mesa.expulsos = [...this.mesa.expulsos ?? [], id];
     this.mesa.jogadores = this.mesa.jogadores.filter((j) => j.id !== id);
+    this.mudou();
+  }
+  /** Barco ou estação: vale para a mesa toda, e só muda na sala de espera. */
+  escolherCenario(qual) {
+    if (!this.souDono || this.mesa.etapa !== 'sala' || !CENARIOS.some((c) => c.id === qual)) return;
+    this.mesa.cenario = qual;
     this.mudou();
   }
   escolherQuem(quem) {

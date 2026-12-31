@@ -11,15 +11,21 @@ test('tabuleiro: tudo ligado, sempre dá para andar, e os dois desenhos cabem na
     for (const l of T.LUGARES) if (l.id !== no) assert.ok(T.rotas(no).dist[l.id] <= 8, `${no} -> ${l.id}`);
     assert.ok(T.alcance(no, 1).length > 0);
   }
-  for (const deitado of [false, true]) {
-    const m = T.medidas(deitado), nos = Object.keys(T.VIZINHOS).filter((n) => !T.ehLugar(n)).map(m.ponto);
+  for (const deitado of [false, true]) for (const cenario of ['barco', 'estacao']) {
+    const m = T.medidas(deitado, cenario), nos = Object.keys(T.VIZINHOS).filter((n) => !T.ehLugar(n)).map(m.ponto);
     for (const q of nos) {
       assert.ok(q.x > 20 && q.x < m.L - 20 && q.y > 20 && q.y < m.A - 20);
       for (const o of nos) if (o !== q) assert.ok(Math.hypot(o.x - q.x, o.y - q.y) > 48, 'lanternas longe o bastante para o dedo');
       for (const l of T.LUGARES) { const r = m.comodo(l.id); assert.ok(q.x < r.x || q.x > r.x + r.l || q.y < r.y || q.y > r.y + r.a); }
     }
     // Porta alinhada com a lanterna, para o caminho sair reto.
-    for (const [l, n] of T.PORTAS) { const r = m.comodo(l), q = m.ponto(n); assert.ok(Math.abs(q.x - r.x - r.l / 2) < 1 || Math.abs(q.y - r.y - r.a / 2) < 1, l); }
+    for (const [l, n] of T.PORTAS) { const r = m.comodo(l), q = m.ponto(n); assert.ok(Math.abs(q.x - r.x - r.l / 2) < 1 || Math.abs(q.y - r.y - r.a / 2) < 1, `${cenario}: ${l}`); }
+    // Os cômodos cabem no desenho e não se sobrepõem.
+    const salas = T.LUGARES.map((l) => m.comodo(l.id));
+    for (const [i, r] of salas.entries()) {
+      assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.l <= m.L && r.y + r.a <= m.A);
+      for (const o of salas.slice(i + 1)) assert.ok(r.x + r.l <= o.x || o.x + o.l <= r.x || r.y + r.a <= o.y || o.y + o.a <= r.y);
+    }
   }
 });
 

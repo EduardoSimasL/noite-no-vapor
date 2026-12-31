@@ -1,8 +1,9 @@
 // Regras do jogo. Não sabe nada de tela nem de rede: recebe um estado e um
 // lance, e muda o estado. Só o aparelho que organiza a partida roda isto.
+import { vestir } from './cenario.js';
 import { LUGARES, PARTIDAS, alcance, caminho, ehLugar } from './tabuleiro.js';
 
-export const SUSPEITOS = [
+export const SUSPEITOS = vestir([
   { id: 'zuleica', nome: 'Zuleica', papel: 'cantora', cor: '#ff6f91' },
   { id: 'barto', nome: 'Bartô', papel: 'cozinheiro', cor: '#f4ecd8' },
   { id: 'jandira', nome: 'Jandira', papel: 'capitã', cor: '#3ec1d3' },
@@ -11,8 +12,8 @@ export const SUSPEITOS = [
   { id: 'evaristo', nome: 'Evaristo', papel: 'farmacêutico', cor: '#7ed07e' },
   { id: 'nina', nome: 'Nina', papel: 'fotógrafa', cor: '#d9473a' },
   { id: 'zeca', nome: 'Zeca', papel: 'pescador', cor: '#4a78d6' },
-];
-export const OBJETOS = [
+]);
+export const OBJETOS = vestir([
   // Os códigos são os da primeira versão; mudar quebraria partidas em andamento.
   { id: 'serrote', nome: 'Serrote', com: 'o serrote' },
   { id: 'rede', nome: 'Corda', com: 'a corda' },
@@ -20,7 +21,7 @@ export const OBJETOS = [
   { id: 'farinha', nome: 'Veneno', com: 'o veneno' },
   { id: 'guardachuva', nome: 'Lampião', com: 'o lampião' },
   { id: 'cobertor', nome: 'Faca de peixe', com: 'a faca de peixe' },
-];
+]);
 export { LUGARES };
 
 export const TIPOS = { quem: SUSPEITOS, objeto: OBJETOS, lugar: LUGARES };

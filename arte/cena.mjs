@@ -8,10 +8,10 @@ const { T } = M;
 const n1 = (v) => +v.toFixed(1);
 
 /** Sorteio com semente, para o desenho sair sempre igual. */
-function sorte(s) { return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
+export function sorte(s) { return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
 
-const grad = (id, cores, x2 = 0, y2 = 1) => `<linearGradient id="${id}" x2="${x2}" y2="${y2}">${cores.map((c, i) => `<stop offset="${n1(i / (cores.length - 1))}" stop-color="${c}"/>`).join('')}</linearGradient>`;
-const DEFS = `${grad('madeira', ['#d9995a', '#b3703a', '#8d5228'])}${grad('madeiraE', ['#9a5a30', '#6e3b1d', '#4e2814'])}${grad('metal', ['#f7fafc', '#c3ccd9', '#8d9bb3'], 1, 1)}${grad('latao', ['#fff0b0', '#efbb45', '#a96c14'], 1, 1)}
+export const grad = (id, cores, x2 = 0, y2 = 1) => `<linearGradient id="${id}" x2="${x2}" y2="${y2}">${cores.map((c, i) => `<stop offset="${n1(i / (cores.length - 1))}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+export const DEFS = `${grad('madeira', ['#d9995a', '#b3703a', '#8d5228'])}${grad('madeiraE', ['#9a5a30', '#6e3b1d', '#4e2814'])}${grad('metal', ['#f7fafc', '#c3ccd9', '#8d9bb3'], 1, 1)}${grad('latao', ['#fff0b0', '#efbb45', '#a96c14'], 1, 1)}
 ${grad('cobre', ['#ffc49a', '#d47c48', '#8a4322'])}${grad('ferro', ['#6b7191', '#434766', '#292b46'], 0.4, 1)}${grad('veludo', ['#d63350', '#a81f3c', '#7b1029'])}${grad('caldeira', ['#c9543a', '#8f2f22', '#551813'])}
 ${grad('parede', ['#fff3d6', '#e7c793', '#c39a63'])}${grad('borda', ['#f0634a', '#c93a28', '#8e1f1c'])}
 <radialGradient id="luzQ"><stop offset="0" stop-color="#ffcf73" stop-opacity=".95"/><stop offset=".35" stop-color="#ffb04d" stop-opacity=".45"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>
@@ -26,7 +26,7 @@ ${grad('parede', ['#fff3d6', '#e7c793', '#c39a63'])}${grad('borda', ['#f0634a', 
 // ------------------------------------------------------------------- pisos
 
 /** Tábuas com emendas desencontradas, veio e pregos. */
-function tabuas({ x, y, l, a }, { cores, larga = 11, comp = 90, deitada = true, semente = 1, prego = true }) {
+export function tabuas({ x, y, l, a }, { cores, larga = 11, comp = 90, deitada = true, semente = 1, prego = true }) {
   const r = sorte(semente), W = deitada ? l : a, H = deitada ? a : l;
   let s = '';
   for (let v = 0; v < H; v += larga) {
@@ -43,13 +43,13 @@ function tabuas({ x, y, l, a }, { cores, larga = 11, comp = 90, deitada = true, 
   }
   return s;
 }
-function ladrilho({ x, y, l, a }, c1, c2, t, junta) {
+export function ladrilho({ x, y, l, a }, c1, c2, t, junta) {
   const r = sorte(7); let s = `<rect x="${x}" y="${y}" width="${l}" height="${a}" fill="${junta}"/>`;
   for (let i = 0; i * t < l; i++) for (let j = 0; j * t < a; j++) s += `<rect x="${n1(x + i * t + 0.4)}" y="${n1(y + j * t + 0.4)}" width="${n1(t - 0.8)}" height="${n1(t - 0.8)}" rx=".8" fill="${(i + j) % 2 ? c1 : c2}" opacity="${n1(0.86 + r() * 0.14)}"/><path d="M${n1(x + i * t + 1)} ${n1(y + (j + 1) * t - 1)}V${n1(y + j * t + 1)}h${n1(t - 2)}" stroke="#fff" stroke-width=".6" opacity=".25" fill="none"/>`;
   return s;
 }
 /** Tacos em espinha de peixe. */
-function espinha({ x, y, l, a }, cores, t = 7) {
+export function espinha({ x, y, l, a }, cores, t = 7) {
   const r = sorte(21); let s = `<rect x="${x}" y="${y}" width="${l}" height="${a}" fill="#4a2413"/>`;
   for (let i = -1; i * t * 2.83 < l + 30; i++) for (let j = -2; j * t * 1.415 < a + 30; j++) {
     const px = x + i * t * 2.83, py = y + j * t * 1.415;
@@ -57,14 +57,14 @@ function espinha({ x, y, l, a }, cores, t = 7) {
   }
   return s;
 }
-function chapa({ x, y, l, a }) {
+export function chapa({ x, y, l, a }) {
   let s = `<rect x="${x}" y="${y}" width="${l}" height="${a}" fill="#5e6079"/>`;
   for (let j = 0, k = 0; j < a; j += 5.5, k++) for (let i = (k % 2) * 4; i < l; i += 8) s += `<path d="M${n1(x + i)} ${n1(y + j)}l${k % 2 ? '3 2.400' : '3-2.400'}" stroke="#8f93b3" stroke-width="1.500" stroke-linecap="round"/>`;
   for (let i = 46; i < l; i += 46) s += `<path d="M${x + i} ${y}v${a}" stroke="${T}" stroke-width="1.300" opacity=".7"/>`;
   for (let j = 44; j < a; j += 44) s += `<path d="M${x} ${y + j}h${l}" stroke="${T}" stroke-width="1.300" opacity=".7"/>`;
   return s;
 }
-function carpete({ x, y, l, a }, base, desenho, borda) {
+export function carpete({ x, y, l, a }, base, desenho, borda) {
   let s = `<rect x="${x}" y="${y}" width="${l}" height="${a}" fill="${base}"/>`;
   for (let i = 0, k = 0; i < l + 9; i += 9, k++) for (let j = (k % 2) * 8; j < a + 8; j += 16) s += `<path d="M${n1(x + i)} ${n1(y + j - 4.6)}l3.400 4.600-3.400 4.600-3.400-4.600z" fill="${desenho}" opacity=".6"/><circle cx="${n1(x + i)}" cy="${n1(y + j)}" r="1" fill="${borda}" opacity=".8"/>`;
   return `${s}<rect x="${x + 7}" y="${y + 7}" width="${l - 14}" height="${a - 14}" fill="none" stroke="${borda}" stroke-width="1.400" opacity=".7"/>`;
@@ -120,7 +120,7 @@ const SALAS = {
   },
 };
 
-const por = ([svg, x, y, g = 0, e = 1], r) => `<g transform="translate(${n1(r.x + r.l * (0.5 + (x - 0.5) * 0.94))} ${n1(r.y + r.a * (0.5 + (y - 0.5) * 0.95))}) rotate(${g}) scale(${e})">${svg}</g>`;
+export const por = ([svg, x, y, g = 0, e = 1], r) => `<g transform="translate(${n1(r.x + r.l * (0.5 + (x - 0.5) * 0.94))} ${n1(r.y + r.a * (0.5 + (y - 0.5) * 0.95))}) rotate(${g}) scale(${e})">${svg}</g>`;
 
 function comodo(id, r, tv) {
   const s = SALAS[id][tv ? 'tv' : 'pe'], e = tv ? 1 : 0.62;
@@ -138,7 +138,7 @@ const CASCO = {
   tv: 'M616 20C730 20 806 168 846 300C806 432 730 580 616 580H96Q40 578 38 522V78Q40 22 96 20z',
 };
 
-function vao(r, q) {
+export function vao(r, q) {
   const deLado = q.x < r.x || q.x > r.x + r.l, cx = r.x + r.l / 2, cy = r.y + r.a / 2;
   return { deLado, x: deLado ? (q.x < r.x ? r.x : r.x + r.l) : cx, y: deLado ? cy : (q.y < r.y ? r.y : r.y + r.a), s: deLado ? Math.sign(q.x - cx) : Math.sign(q.y - cy) };
 }

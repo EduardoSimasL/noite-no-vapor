@@ -3,7 +3,8 @@ import { CARTAS, LUGARES, OBJETOS, SUSPEITOS, TIPOS, carta, MAX_JOGADORES, MIN_J
 import { alcance, ehLugar, medidas, rotas } from './tabuleiro.js';
 import { CanalSupabase, criarCofre } from './rede.js';
 import { PONTOS, Partida, REACOES, TAMANHO_CODIGO, inicio } from './partida.js';
-import { CASO, VERSOES, comoFoi, porque } from './casos.js';
+import { VERSOES, caso, comoFoi, porque } from './casos.js';
+import { CENARIOS, cenario, doCenario, usarCenario } from './cenario.js';
 import { qr } from './qr.js';
 import { DURACAO, criarDado, face } from './dado.js';
 import { criarSom } from './som.js';
@@ -105,7 +106,7 @@ function telaInicio() {
   const veio = codigoValido(convite);
   return `<main class="pagina capa">
     <div class="carranca">${CARRANCA}</div><h1>Noite no Vapor</h1>
-    <p class="chamada">O Coronel foi encontrado morto no barco. Descubra quem foi, com o quê e onde.</p>
+    <p class="chamada">Alguém foi morto no meio da viagem. Descubra quem foi, com o quê e onde.</p>
     ${p.aviso ? `<p class="aviso">${esc(p.aviso)}</p>` : ''}
     <label class="campo"><span>Seu nome</span><input id="nome" maxlength="14" autocomplete="nickname" enterkeyhint="done" value="${esc(guardado.ler('nome') ?? '')}"></label>
     ${veio ? `<button class="bt forte" data-faz="entrar" data-codigo="${convite}">Entrar na sala ${convite}</button><button class="bt" data-faz="criar">Criar outra sala</button>`
@@ -132,6 +133,12 @@ const muita = (js) => (js.length > 4 ? 'muita' : '');
 const gente = () => `<ul class="gente ${muita(p.mesa.jogadores)}">${p.mesa.jogadores.map((j) => `<li>${retrato(j.quem)}<b>${esc(muita(p.mesa.jogadores) ? j.nome.replace('Robô ', '') : j.nome)}<small>${muita(p.mesa.jogadores) ? `${carta(j.quem).nome}${j.robo ? ', robô' : ''}` : `${carta(j.quem).nome}, ${carta(j.quem).papel}${j.id === p.organizador ? '. Organiza a sala' : ''}`}${temPlacar() ? ` · ${emPontos(pontosDe(j.id))}` : ''}</small></b>
   ${mando() && j.id !== p.eu?.id ? `<button class="tirar" data-faz="tirar" data-id="${j.id}" aria-label="Tirar ${esc(j.nome)}">×</button>` : ''}</li>`).join('')}</ul>`;
 
+/** Onde a história acontece: quem organiza escolhe, os outros só veem. */
+const escolhaCenario = () => `<div class="cenarios" role="group" aria-label="Cenário">${CENARIOS.map((c) => {
+  const este = c.id === cenario(), dentro = `<img src="img/${c.id}-mini.jpg" alt="" width="320" height="150"><span><b>${c.nome}</b><small>${c.caso}</small></span>`;
+  return mando() ? `<button data-faz="cenario" data-id="${c.id}" aria-pressed="${este}">${dentro}</button>` : este ? `<div class="este">${dentro}</div>` : '';
+}).join('')}</div>`;
+
 function telaSala() {
   const n = p.mesa.jogadores.length, solo = !p.canal;
   return `<main class="pagina">
@@ -139,6 +146,7 @@ function telaSala() {
     <div class="linha"><button class="bt claro" data-faz="convidar">Convidar</button><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button></div>`}
     <p class="dica">Escolha seu personagem</p>${elenco()}
     ${gente()}
+    ${escolhaCenario()}
     ${p.organizo ? `<div class="linha">${n < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}<button class="bt forte" data-faz="comecar">Começar</button></div>
       ${faltaGente(n)}`
     : `<p class="dica" style="text-align:center">${organizador() ? `Esperando ${esc(organizador())} começar.` : 'A partida começa na TV.'}</p>`}
@@ -171,7 +179,7 @@ function pintarJogo() {
   const falta = segundos();
   poe($('.topo'), `<div class="rosto">${retrato(vez.quem)}</div><div class="quem"><b>${p.olhandoTv ? 'Olhe para a TV' : pub.fase === 'fim' ? 'Fim da partida' : minha ? 'Sua vez' : `Vez de ${nome(vez.id)}`}</b><small>${p.canal && !p.conectado ? 'Reconectando…' : `Rodada ${pub.rodada}`}</small></div>
     ${falta !== null ? `<span class="tempo ${falta <= 10 ? 'pouco' : ''}">${falta}</span>` : ''}
-    <button class="mini" data-faz="trocarvista">${mostraBarco() ? 'Caderno' : 'Barco'}</button><button class="mini" data-faz="menu" aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2 4.5h16M2 10h16M2 15.5h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`);
+    <button class="mini" data-faz="trocarvista">${mostraBarco() ? 'Caderno' : doCenario().nome}</button><button class="mini" data-faz="menu" aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2 4.5h16M2 10h16M2 15.5h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`);
   const barcoAberto = mostraBarco();
   $('.casco').hidden = !barcoAberto;
   $('.casco').style.height = '100%';
@@ -352,7 +360,7 @@ const FOLHAS = {
   diario: () => `<h2>Palpites</h2>${lances(p.pub).length ? `<ul class="diario">${lances(p.pub).reverse().map((h) => `<li>${trio(h)}<div>${fala(h)}</div></li>`).join('')}</ul>` : '<p>Ninguém deu palpite ainda.</p>'}${fecho}`,
   palpite: () => {
     const onde = p.pub.pos[p.pub.jogadores[p.pub.vez].quem], pronto = aberta.quem && aberta.objeto;
-    return `<h2>${carta(onde).em[0].toUpperCase() + carta(onde).em.slice(1)}</h2><p>Quem matou o Coronel, e com o quê?</p>${escolha('quem')}${escolha('objeto')}
+    return `<h2>${carta(onde).em[0].toUpperCase() + carta(onde).em.slice(1)}</h2><p>Quem matou o ${caso().vitima}, e com o quê?</p>${escolha('quem')}${escolha('objeto')}
       <div class="preso"><button class="bt forte" style="width:100%" data-faz="mandarpalpite" ${pronto ? '' : 'disabled'}>${pronto ? `${carta(aberta.quem).nome}, com ${carta(aberta.objeto).com}` : 'Escolha os dois'}</button></div>`;
   },
   acusar: () => {
@@ -362,10 +370,10 @@ const FOLHAS = {
   },
   mostrar: () => { const h = p.pub.palpite; return `<h2>${nome(h.de)} pergunta</h2><p>${fraseTrio(h)}? Toque na carta que só ${nome(h.de)} vai ver.</p><div class="cartas">${p.priv.mostrar.map((c) => cartao(c, { faz: 'mostrarcarta' })).join('')}</div>`; },
   vista: () => `<h2>${nome(aberta.de)} mostrou</h2>${cartaVirando(aberta.carta, { classe: 'unica' })}<p>Só você viu. Já marquei no seu caderno.</p><button class="bt forte" data-faz="fechar">Entendi</button>`,
-  caso: () => `<div class="caso"><small>Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</small><div class="item">${CASO.arte}</div><h2>${CASO.titulo}</h2><p>${CASO.conta}</p><p><b>${CASO.pergunta}</b></p><button class="bt forte" data-faz="fechar">Investigar</button></div>`,
+  caso: () => `<div class="caso"><small>Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</small><div class="item">${caso().arte}</div><h2>${caso().titulo}</h2><p>${caso().conta}</p><p><b>${caso().pergunta}</b></p><button class="bt forte" data-faz="fechar">Investigar</button></div>`,
   campeao: () => `<div class="caso"><h2>${venceuNoite()}!</h2><p>Foram ${p.mesa.noite.partidas} partidas nesta noite.</p></div>${listaPlacar()}
-    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Começar outra noite</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}` : `<p>${organizador() ? `${esc(organizador())} pode começar outra noite.` : 'A próxima noite começa na TV.'}</p>`}<button class="bt leve" data-faz="sairmesmo">Sair</button>`,
-  menu: () => `<h2>Menu</h2><p>${CASO.titulo}: quem foi, com o quê e onde?</p>${p.canal ? `<p>Sala <b>${p.codigo}</b></p><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button>` : ''}${botaoSom('bt')}<button class="bt" data-faz="regras">Como se joga</button><button class="bt" data-faz="sair">Sair da partida</button>${fecho}`,
+    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Começar outra noite</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores ou cenário</button>' : ''}` : `<p>${organizador() ? `${esc(organizador())} pode começar outra noite.` : 'A próxima noite começa na TV.'}</p>`}<button class="bt leve" data-faz="sairmesmo">Sair</button>`,
+  menu: () => `<h2>Menu</h2><p>${caso().titulo}: quem foi, com o quê e onde?</p>${p.canal ? `<p>Sala <b>${p.codigo}</b></p><button class="bt" data-faz="ajudatv">${p.temTv ? 'TV ligada' : 'Pôr na TV'}</button>` : ''}${botaoSom('bt')}<button class="bt" data-faz="regras">Como se joga</button><button class="bt" data-faz="sair">Sair da partida</button>${fecho}`,
   sair: () => `<h2>Sair da partida?</h2><p>Um robô fica com as suas cartas, e você não volta para esta partida.</p><div class="linha"><button class="bt" data-faz="fechar">Ficar</button><button class="bt forte" data-faz="sairmesmo">Sair</button></div>`,
   codigo: () => `<h2>Entrar na sala</h2><label class="campo"><span style="color:inherit">Código de ${TAMANHO_CODIGO} letras</span><input id="codigo" class="codigo" maxlength="${TAMANHO_CODIGO}" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label><button class="bt forte" data-faz="${aberta.tv ? 'tvcodigo' : 'entrarcodigo'}">${aberta.tv ? 'Mostrar esta sala' : 'Entrar'}</button>`,
   ajudatv: () => `<h2>Tabuleiro na TV</h2><p>No navegador da TV ou do computador ligado a ela, abra:</p><p style="font-size:19px;overflow-wrap:anywhere"><b>${esc(base.replace(/^https?:\/\//, ''))}?tv</b></p><p>Toque em <b>Já tenho uma sala</b> e digite <b>${p.codigo}</b>. A TV passa a comandar: é nela que se põe robô, se começa a partida e se pula uma cena. Ninguém derruba a sala se sair. Ela narra a partida e mostra só o que todos podem ver: suas cartas e seu caderno ficam no celular.</p>${fecho}`,
@@ -373,7 +381,7 @@ const FOLHAS = {
     <ol><li><b>Role o dado</b> e ande até o número que sair. Entrar num cômodo encerra o movimento.</li><li><b>Dê um palpite:</b> uma pessoa e um objeto, no cômodo em que você está. A pessoa citada vai para lá.</li><li>Na ordem da mesa, o primeiro que tiver uma das três cartas <b>mostra uma só para você</b>. Se ninguém tiver, é uma pista e tanto.</li><li>Quem foi chamado a um cômodo pode investigar ali na próxima vez, sem rolar o dado.</li><li><b>Acuse</b> na sua vez, de qualquer lugar. Se errar, você sai da investigação, mas continua mostrando cartas. Se todos os outros errarem, quem sobrar vence.</li></ol><p>No placar da noite, resolver o caso vale ${emPontos(PONTOS.resolveu)} e sobrar vale ${emPontos(PONTOS.sobrou)}.</p>${fecho}`,
   fim: () => { const pub = p.pub, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), eu = pub.vencedor === p.eu.id;
     return `<div class="fimjogo ${aberta.anima ? 'final' : ''}">${aberta.anima ? ENVELOPE : ''}<h2>${certo ? (eu ? 'Você resolveu o caso!' : `${nome(pub.vencedor)} resolveu o caso`) : (eu ? 'Só sobrou você!' : `Só sobrou ${nome(pub.vencedor)}`)}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="cartas">${tresCartas(pub.solucao, aberta.anima)}</div>${historia(pub.solucao)}${temPlacar() ? `<div class="pontos">${listaPlacar(true)}</div>` : ''}
-    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores</button>' : ''}${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}` : `<p>${organizador() ? `${esc(organizador())} pode começar outra.` : 'A próxima partida começa na TV.'}</p>`}<button class="bt leve" data-faz="sairmesmo">Sair</button></div>`; },
+    ${p.organizo ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores ou cenário</button>' : ''}${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}` : `<p>${organizador() ? `${esc(organizador())} pode começar outra.` : 'A próxima partida começa na TV.'}</p>`}<button class="bt leve" data-faz="sairmesmo">Sair</button></div>`; },
 };
 const fecho = '<button class="bt" data-faz="fechar">Fechar</button>';
 const cartao = (c, { faz, sim, sei, vista, classe = '' } = {}) =>
@@ -451,6 +459,7 @@ function folhasSozinhas(pub, eu, age) {
 function telaTvSala() {
   const link = `${base}?sala=${p.codigo}`;
   return `<main class="tvsala"><div class="entrada"><h1>Noite no Vapor</h1><p>Aponte a câmera do celular ou abra o jogo e digite o código da sala:</p><div class="codigao">${p.codigo}</div>
+    ${p.mesa?.jogadores.length ? escolhaCenario() : ''}
     ${!p.mesa?.jogadores.length ? '<div class="linha"><button class="bt" data-faz="tvsala">Já tenho uma sala</button><button class="bt leve" data-faz="tvsair">Voltar</button></div>' : p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Começar</button>${p.mesa.jogadores.length < MAX_JOGADORES ? '<button class="bt" data-faz="robo">Pôr robô</button>' : ''}</div>` : ''}<p class="dica" style="font-size:inherit">${p.conectado ? (p.mesa?.jogadores.length ? (organizador() ? `A partida começa pelo celular de ${esc(organizador())}.` : 'Quando todos entrarem, comece aqui.') : 'Esperando os celulares.') : 'Conectando…'}</p>${p.souDono && p.mesa.jogadores.length ? faltaGente(p.mesa.jogadores.length) : ''}</div>
     <div class="${p.mesa ? muita(p.mesa.jogadores) : ''}">${qr(link)}${p.mesa ? gente() : ''}</div></main><div class="cheia"><button class="bt leve" data-faz="aula">Como se joga</button>${botaoSom('bt leve')}<button class="bt leve" data-faz="cheia">Tela cheia</button></div>`;
 }
@@ -476,7 +485,7 @@ function pintarLado() {
   const pub = p.pub, vez = pub.jogadores[pub.vez], age = p.quemAge(), falta = segundos();
   const total = { rolar: 45, andar: 45, palpite: 70, mostrar: 35, agir: 45 }[pub.fase];
   const topo = p.mesa.noite?.fim ? placar().filter((j) => j.lugar === 1) : null;
-  poe($('.vez'), topo ? `${retrato(topo[0].quem)}<div><h2>${topo.length > 1 ? 'Empate' : esc(topo[0].nome)}</h2><p>${topo.length > 1 ? 'no placar da noite' : 'venceu a noite'}</p></div>` : acabou && !aberto ? `${CASO.arte}<div><h2>Fim da partida</h2><p>abrindo o envelope</p></div>` : acabou ? `${retrato(jog(pub.vencedor).quem)}<div><h2>${nome(pub.vencedor)}</h2><p>venceu a partida</p></div>`
+  poe($('.vez'), topo ? `${retrato(topo[0].quem)}<div><h2>${topo.length > 1 ? 'Empate' : esc(topo[0].nome)}</h2><p>${topo.length > 1 ? 'no placar da noite' : 'venceu a noite'}</p></div>` : acabou && !aberto ? `${caso().arte}<div><h2>Fim da partida</h2><p>abrindo o envelope</p></div>` : acabou ? `${retrato(jog(pub.vencedor).quem)}<div><h2>${nome(pub.vencedor)}</h2><p>venceu a partida</p></div>`
     : `${retrato(vez.quem)}<div><h2>${nome(vez.id)}</h2><p>${fazendo(pub)}</p></div><div class="barra" ${falta === null ? 'style="visibility:hidden"' : ''}><i></i></div>`);
   const i = $('.barra i');
   if (i && falta !== null) i.style.width = `${Math.min(100, (falta / total) * 100)}%`;
@@ -514,7 +523,7 @@ let revezo = 0;
 const reveza = () => (revezo = 1 - revezo);
 
 const CENAS = {
-  caso: () => ({ t: 'caso', html: `<div class="cena abertura"><p class="etiqueta">Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</p><div class="item">${CASO.arte}</div><h2 data-em="1">${CASO.titulo}</h2><p data-em="1">${CASO.conta}</p><p class="pergunta" data-em="2">${CASO.pergunta}</p></div>`,
+  caso: () => ({ t: 'caso', html: `<div class="cena abertura"><p class="etiqueta">Partida ${(p.mesa.noite?.partidas ?? 0) + 1} da noite</p><div class="item">${caso().arte}</div><h2 data-em="1">${caso().titulo}</h2><p data-em="1">${caso().conta}</p><p class="pergunta" data-em="2">${caso().pergunta}</p></div>`,
     batidas: [{ som: 'apito', dura: 1.7 }, { fala: p.mesa.noite?.partidas ? 'outra' : 'caso', pausa: 0.2 }, { fala: 'pergunta', pausa: 0.7 }] }),
   vez() {
     const j = p.pub.jogadores[p.pub.vez];
@@ -539,7 +548,7 @@ const CENAS = {
   },
   fim() {
     const { pub } = p, s = pub.solucao, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), q = quemE(pub.vencedor);
-    return { t: 'fim', fica: true, html: `<div class="cena final ${certo ? '' : 'sobrou'}"><div class="caixa">${ENVELOPE}<div class="carranca">${CASO.arte}</div></div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${tresCartas(s, true)}</div>${historia(s)}${p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Jogar de novo</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button>${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}</div>` : ''}</div>`,
+    return { t: 'fim', fica: true, html: `<div class="cena final ${certo ? '' : 'sobrou'}"><div class="caixa">${ENVELOPE}<div class="carranca">${caso().arte}</div></div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${tresCartas(s, true)}</div>${historia(s)}${p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Jogar de novo</button><button class="bt" data-faz="voltarsala">Mudar jogadores ou cenário</button>${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}</div>` : ''}</div>`,
       batidas: [{ fala: 'envelope', dura: REVELA, faz(corrido) { if (!corrido) for (const x of CARTAS_SAEM) som.tocar('carta', x); } },
         { som: 'fim', dura: 1.9, faz() { revelado = true; $('.cena.final')?.classList.add('aberto'); pintarLado(); } },
         ...(certo ? [{ fala: `venceu.${q}`, pausa: 0.4 }] : [{ fala: 'sobrou', pausa: 0.1 }, { fala: `restou.${q}`, pausa: 0.4 }]),
@@ -555,7 +564,7 @@ const CENAS = {
 function cenaCampeao() {
   const [a, b, c] = placar().filter((j) => j.pontos), degrau = (j) => (j ? `<div class="degrau n${j.lugar}">${retrato(j.quem)}<b>${esc(j.nome.replace('Robô ', ''))}</b><div><strong>${j.pontos}</strong><small>${j.pontos === 1 ? 'ponto' : 'pontos'}</small></div></div>` : '');
   return `<div class="cena campeao"><div class="confete" data-em="1" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${((i * 7) % 28) / 10}s;background:${['#ffd24a', '#e4503a', '#2b9db0', '#b79cf2'][i % 4]}"></i>`).join('')}</div>
-    <p class="etiqueta">Placar da noite</p><h2 data-em="1">${venceuNoite()}</h2><div class="podio" data-em="1">${degrau(b)}${degrau(a)}${degrau(c)}</div>${p.souDono ? '<div class="linha"><button class="bt forte" data-faz="comecar">Começar outra noite</button><button class="bt" data-faz="voltarsala">Mudar jogadores</button></div>' : ''}</div>`;
+    <p class="etiqueta">Placar da noite</p><h2 data-em="1">${venceuNoite()}</h2><div class="podio" data-em="1">${degrau(b)}${degrau(a)}${degrau(c)}</div>${p.souDono ? '<div class="linha"><button class="bt forte" data-faz="comecar">Começar outra noite</button><button class="bt" data-faz="voltarsala">Mudar jogadores ou cenário</button></div>' : ''}</div>`;
 }
 
 // ---------------------------------------------------------------- reações
@@ -659,15 +668,16 @@ function ouvirPartida(pub) {
 // ------------------------------------------------------------------ pintura
 
 let telaAtual = '';
-/** Busca a imagem do barco ainda na sala de espera, para o jogo já abrir com ela. */
-let barcoPedido = null;
+/** Busca a imagem do tabuleiro ainda na sala de espera, para o jogo já abrir com ela. */
+const pedidos = {};
 function adiantarBarco() {
-  if (barcoPedido) return;
-  barcoPedido = new Image();
-  barcoPedido.src = `img/barco-${p.tv ? 'tv' : 'celular'}.jpg`;
+  if (pedidos[cenario()]) return;
+  pedidos[cenario()] = new Image();
+  pedidos[cenario()].src = `img/${cenario()}-${p.tv ? 'tv' : 'celular'}.jpg`;
 }
 function pintar() {
-  const t = p.tela, chave = `${p.tv ? 'tv.' : ''}${t}`;
+  usarCenario(p.mesa?.cenario);
+  const t = p.tela, chave = `${p.tv ? 'tv.' : ''}${t}.${cenario()}`;
   if (t === 'sala' || p.tv) adiantarBarco();
   if (t === 'sala') ouvirSala();
   if (p.tv) voz.preparar();
@@ -736,6 +746,7 @@ const FAZ = {
   },
   cheia: () => document.documentElement.requestFullscreen?.().catch(() => {}),
   quem: (d) => p.escolherQuem(d.id),
+  cenario: (d) => p.escolherCenario(d.id),
   robo: () => p.porRobo(),
   tirar: (d) => p.tirar(d.id),
   comecar: () => { fechar(); p.comecar(); },

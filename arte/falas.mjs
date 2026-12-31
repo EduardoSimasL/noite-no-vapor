@@ -1,6 +1,7 @@
 // Tudo o que o narrador da TV diz. Usado para gravar (vozes.mjs) e para ouvir (testes/vozes.html).
 import { LUGARES, OBJETOS, SUSPEITOS } from '../docs/regras.js';
-import { CASO, FEZ, VERSOES, porque } from '../docs/casos.js';
+import { VERSOES, caso, fez, porque } from '../docs/casos.js';
+import { cenario, usarCenario } from '../docs/cenario.js';
 
 const ELA = ['zuleica', 'jandira', 'quiteria', 'nina'];
 const o = (s) => `${ELA.includes(s.id) ? 'a' : 'o'} ${s.nome}`, da = (s) => `d${o(s)}`, O = (s) => `${o(s)[0].toUpperCase()}${o(s).slice(1)}`;
@@ -8,11 +9,14 @@ const o = (s) => `${ELA.includes(s.id) ? 'a' : 'o'} ${s.nome}`, da = (s) => `d${
 /** A voz do Google (Chirp 3 HD) e o ritmo. */
 export const VOZ = 'Charon', RITMO = 1.06;
 
-function falas() {
+/** Todas as falas de uma partida num cenário. */
+export function falas(qual) {
+  const antes = cenario();
+  usarCenario(qual);
   const r = {
-    caso: CASO.conta,
-    outra: 'Mais uma investigação no vapor.',
-    pergunta: CASO.pergunta,
+    caso: caso().conta,
+    outra: caso().outra,
+    pergunta: caso().pergunta,
     'ninguem.0': 'Ninguém tinha nenhuma das três!',
     'ninguem.1': 'Ninguém mostrou nada. Que pista!',
     envelope: 'Vamos abrir o envelope.',
@@ -35,12 +39,15 @@ function falas() {
     r[`venceu.${s.id}`] = `Caso resolvido! Vitória ${da(s)}!`;
     r[`restou.${s.id}`] = `Só sobrou ${o(s)}. Vitória ${da(s)}!`;
     r[`nome.${s.id}`] = `${O(s)}!`;
-    for (const x of OBJETOS) r[`fez.${s.id}.${x.id}`] = `${s.nome} ${FEZ[x.id]},`;
+    for (const x of OBJETOS) r[`fez.${s.id}.${x.id}`] = `${s.nome} ${fez(x.id)},`;
     for (let v = 0; v < VERSOES; v++) r[`motivo.${s.id}.${v}`] = porque({ quem: s.id }, v);
   }
   for (const x of OBJETOS) r[`com.${x.id}`] = `com ${x.com},`;
   for (const l of LUGARES) r[`em.${l.id}`] = `${l.em}.`;
+  usarCenario(antes);
   return r;
 }
 
-export const FALAS = falas();
+export const FALAS = falas('barco');
+/** Na estação só se grava o que muda; o resto vem do barco. */
+export const FALAS_ESTACAO = Object.fromEntries(Object.entries(falas('estacao')).filter(([nome, texto]) => texto !== FALAS[nome]));

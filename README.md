@@ -1,10 +1,21 @@
 # Noite no Vapor
 
-Jogo de dedução online, em português, para 1 a 8 celulares, com o tabuleiro na TV se quiser. O Coronel foi encontrado morto no barco: descubra quem foi, com o quê e onde.
+Jogo de dedução online, em português, para 1 a 8 celulares, com o tabuleiro na TV se quiser. Alguém foi morto no meio da viagem: descubra quem foi, com o quê e onde.
 
 **Jogar:** https://eduardosimasl.github.io/noite-no-vapor/ (na TV, https://eduardosimasl.github.io/noite-no-vapor/?tv)
 
 Nome, história, personagens, tabuleiro e desenhos são originais.
+
+## Cenários
+
+Quem organiza a sala escolhe um antes de começar.
+
+| Cenário | História |
+|---|---|
+| Barco | O Coronel, dono do vapor, foi encontrado morto durante a viagem |
+| Estação | A chuva derrubou a ponte, o trem parou, a luz caiu, e o Comendador, dono da ferrovia, apareceu morto |
+
+As regras, os caminhos e as distâncias são os mesmos. Mudam o desenho, os oito lugares, dois objetos, a história, os motivos e as falas. Por dentro, os códigos das cartas são sempre os do barco (`docs/cenario.js` diz o que cada um vira): assim as regras e os robôs não precisam saber onde a partida se passa.
 
 ## Como funciona
 
@@ -29,21 +40,23 @@ Nome, história, personagens, tabuleiro e desenhos são originais.
 
 | Arquivo | O que faz |
 |---|---|
-| `docs/tabuleiro.js` | O mapa do barco e as medidas em pé e deitado |
+| `docs/tabuleiro.js` | O mapa e as medidas de cada cenário, em pé e deitado |
+| `docs/cenario.js` | Os cenários, e o nome das cartas em cada um |
 | `docs/regras.js` | Cartas, vez, palpite, acusação |
 | `docs/robo.js` | Os jogadores automáticos |
 | `docs/partida.js` | A sala, os tempos e a troca de quem comanda |
 | `docs/rede.js` | A conexão com o Supabase e a cifra |
 | `docs/arte.js` | Personagens, cartas e peças, em SVG, e a camada do tabuleiro com nomes e toques |
-| `docs/img/` | O barco visto de cima, em pé e deitado. Imagens geradas, não editar à mão |
-| `arte/` | De onde saem as imagens do barco: móveis, luz, água. `npm run desenhar` gera de novo (precisa do Google Chrome e do macOS) |
+| `docs/arte-estacao.js` | Os desenhos que só existem na estação: lugares, dois objetos e o Comendador |
+| `docs/img/` | Cada cenário visto de cima, em pé, deitado e em miniatura. Imagens geradas, não editar à mão |
+| `arte/` | De onde saem as imagens dos cenários: móveis, luz, água, chuva. `npm run desenhar` gera de novo (`npm run desenhar estacao`, só um) (precisa do Google Chrome e do macOS) |
 | `docs/app.js`, `docs/estilo.css` | Telas do celular e da TV |
 | `docs/dado.js` | O dado 3D e a rolagem |
 | `docs/som.js` | Os efeitos sonoros |
 | `docs/narrador.js` | O que a TV conta, e em que ordem: uma cena por vez |
 | `docs/voz.js`, `docs/vozes/` | A voz da TV. Gerada, não editar à mão |
 | `arte/falas.mjs` | O texto do narrador. Depois de mudar: `GERADOR=/caminho/google-tts.js node arte/vozes.mjs` |
-| `docs/casos.js` | A morte do Coronel e os motivos de cada personagem. Só história, não muda as regras |
+| `docs/casos.js` | Quem morreu em cada cenário e os motivos de cada personagem. Só história, não muda as regras |
 | `docs/aula.js` | O vídeo de como se joga, animado com os desenhos do jogo. `node arte/video.mjs saida.mp4` grava em arquivo (precisa do Google Chrome e do ffmpeg) |
 | `docs/qr.js` | O QR code da sala |
 

@@ -1,8 +1,11 @@
 // Todos os desenhos do jogo, em SVG feito à mão.
 import { LUGARES, VIZINHOS, ehLugar, medidas, portaDe } from './tabuleiro.js';
 import { carta, tipoDe } from './regras.js';
+import { cenario, doCenario } from './cenario.js';
+import * as ESTACAO from './arte-estacao.js';
 
 const T = '#1b1230'; // tinta do contorno
+const naEstacao = () => cenario() === 'estacao';
 const tr = `stroke="${T}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
 const fino = `stroke="${T}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"`;
 
@@ -36,13 +39,14 @@ const PESSOAS = {
     ${olhos(50, 9)}${sobrancelhas(45, 9, 1)}<circle cx="50" cy="55" r="4.4" fill="#c67f52" ${fino}/>
     <path d="M50 60q-7-3-13 1-5 3-9-2 1 9 10 9 8 0 12-5 4 5 12 5 9 0 10-9-4 5-9 2-6-4-13-1z" fill="#3a2230" ${fino}/>
     <circle cx="34" cy="57" r="3.4" fill="#ef8a6a" opacity=".6"/><circle cx="66" cy="57" r="3.4" fill="#ef8a6a" opacity=".6"/>`,
+  // Capitã no barco, com a âncora no quepe; na estação ela é a chefe, com a roda e a faixa vermelha.
   jandira: () => `
     <path d="M28 40h44v32q-6 6-12 3H40q-6 3-12-3z" fill="#1c1626" ${tr}/>
     ${ombros('#16708a')}${cabeca('#b8714a')}
     <path d="M42 72l8 12 8-12 6 3-14 24-14-24z" fill="#fffaf0" ${tr}/><g fill="#ffd24a" ${fino}><circle cx="34" cy="90" r="3"/><circle cx="66" cy="90" r="3"/></g>
     <path d="M31 44q2-12 19-12t19 12v-9H31z" fill="#1c1626"/>
-    <path d="M27 30q-3-16 23-17 26 1 23 17z" fill="#fffaf0" ${tr}/><path d="M29 28h42v8H29z" fill="#16708a" ${tr}/><path d="M28 36q22-6 44 0-6 7-22 7t-22-7z" fill="#1c1626" ${tr}/>
-    <g transform="translate(50 21)" fill="none" stroke="#e0a020" stroke-width="2.2" stroke-linecap="round"><circle cy="-4" r="1.8"/><path d="M0-2V5M-5 1q0 5 5 5t5-5"/></g>
+    <path d="M27 30q-3-16 23-17 26 1 23 17z" fill="#fffaf0" ${tr}/><path d="M29 28h42v8H29z" fill="${naEstacao() ? '#c9362c' : '#16708a'}" ${tr}/><path d="M28 36q22-6 44 0-6 7-22 7t-22-7z" fill="#1c1626" ${tr}/>
+    <g transform="translate(50 21)" fill="none" stroke="#e0a020" stroke-width="2.2" stroke-linecap="round">${naEstacao() ? '<circle r="5"/><path d="M-5 0H5M0-5V5M-11-2h4M7-2h4M-10 2h3M7 2h3" stroke-width="1.8"/>' : '<circle cy="-4" r="1.8"/><path d="M0-2V5M-5 1q0 5 5 5t5-5"/>'}</g>
     ${olhos(50)}${nariz(51)}<path d="M43 62q8 4 14-1" fill="none" ${tr}/>`,
   tico: () => `
     ${ombros('#3f5f8a')}${cabeca('#e9b184', 16, 21)}
@@ -164,12 +168,14 @@ export const retrato = (id, fundo = true) => {
   const s = carta(id);
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${fundo ? `<rect x="-20" width="140" height="100" fill="${s.cor}"/>` : ''}${PESSOAS[id]()}</svg>`;
 };
+/** O desenho que esta carta tem só no cenário em uso, se tiver. */
+const daqui = (tipo, id) => (naEstacao() ? ESTACAO[tipo][id] : undefined);
 /** Desenho de qualquer carta. */
 export function figura(id) {
   const t = tipoDe(id);
   if (t === 'quem') return retrato(id);
-  if (t === 'objeto') return `<svg viewBox="-6 -4 112 108" aria-hidden="true"><rect x="-30" y="-4" width="160" height="108" fill="#ffe2a6"/>${OBJETOS[id]}</svg>`;
-  const c = COMODOS[id];
+  if (t === 'objeto') return `<svg viewBox="-6 -4 112 108" aria-hidden="true"><rect x="-30" y="-4" width="160" height="108" fill="#ffe2a6"/>${daqui('OBJETOS', id) ?? OBJETOS[id]}</svg>`;
+  const c = daqui('COMODOS', id) ?? COMODOS[id];
   return `<svg viewBox="-76 -68 152 74" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect x="-120" y="-120" width="240" height="180" fill="${c.parede}"/>${c.arte}<path d="M-120 0H120V60H-120z" fill="#a4582a" ${tr}/></svg>`;
 }
 
@@ -207,12 +213,12 @@ export function barco(deitado) {
     const { x, y } = m.ponto(n);
     return `<g class="lanterna" data-no="${n}"><circle class="toque" cx="${x}" cy="${y}" r="26"/><circle class="halo" cx="${x}" cy="${y}" r="${R * 1.55}"/><circle class="bola" cx="${x}" cy="${y}" r="${R * 0.8}"/></g>`;
   }).join('');
-  // A carranca fica na proa, no círculo do desenho do barco.
-  const [px, py, pt] = deitado ? [820, 300, 34] : [200, 21, 22];
-  return `<svg class="barco" viewBox="0 0 ${L} ${A}" role="img" aria-label="Tabuleiro: o barco visto de cima, à noite">
-    <image href="img/barco-${deitado ? 'tv' : 'celular'}.jpg" x="${-bx}" y="${-by}" width="${L + bx * 2}" height="${A + by * 2}"/>
+  // A carranca fica na proa, no círculo do desenho do barco. O trem não tem.
+  const [px, py, pt] = deitado ? [820, 300, 34] : [200, 21, 22], proa = cenario() === 'barco' ? CARRANCA.replace('<svg', `<svg x="${px - pt / 2}" y="${py - pt / 2}" width="${pt}" height="${pt}"`) : '';
+  return `<svg class="barco" viewBox="0 0 ${L} ${A}" role="img" aria-label="Tabuleiro: ${doCenario().visto}, à noite">
+    <image href="img/${cenario()}-${deitado ? 'tv' : 'celular'}.jpg" x="${-bx}" y="${-by}" width="${L + bx * 2}" height="${A + by * 2}"/>
     ${LUGARES.map((l) => { const r = m.comodo(l.id); return `<g class="comodo" data-no="${l.id}"><rect class="luz" x="${r.x}" y="${r.y}" width="${r.l}" height="${r.a}" rx="2"/>${placa(l, m)}</g>`; }).join('')}
-    ${CARRANCA.replace('<svg', `<svg x="${px - pt / 2}" y="${py - pt / 2}" width="${pt}" height="${pt}"`)}${lanternas}<g class="peoes"></g></svg>`;
+    ${proa}${lanternas}<g class="peoes"></g></svg>`;
 }
 
 /** A peça: uma ficha com a cor do personagem atrás do busto inteiro. */

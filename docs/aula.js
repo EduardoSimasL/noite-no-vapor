@@ -1,15 +1,16 @@
 // O vídeo de como se joga: uma animação feita com os desenhos do jogo, numa
 // linha do tempo só. Dá para pausar, repetir e gravar em arquivo (arte/video.mjs).
-import { CARRANCA, CORONEL, ENVELOPE, barco, figura, peao, retrato } from './arte.js';
+import { CARRANCA, ENVELOPE, barco, figura, peao, retrato } from './arte.js';
+import { caso } from './casos.js';
 import { face } from './dado.js';
 import { carta } from './regras.js';
 import { caminho, medidas } from './tabuleiro.js';
 
 const PALCO = { emPe: [800, 1000], deitado: [1280, 672] };
 const CENAS = [
-  { ini: 0, fim: 6, diz: 'O Coronel foi encontrado morto no barco. <b>Quem foi, com o quê e onde?</b>' },
+  { ini: 0, fim: 6, diz: () => `${caso().resumo} <b>${caso().pergunta}</b>` },
   { ini: 6, fim: 13.5, diz: 'Três cartas vão para o <b>envelope</b>, em segredo. O resto é dividido. As suas ficam <b>só no seu celular</b>.' },
-  { ini: 13.5, fim: 21, diz: 'Na sua vez, <b>role o dado</b> e ande pelo barco até um cômodo.' },
+  { ini: 13.5, fim: 21, diz: 'Na sua vez, <b>role o dado</b> e ande pelo tabuleiro até um cômodo.' },
   { ini: 21, fim: 27, diz: 'Entrou? <b>Dê um palpite:</b> uma pessoa e um objeto, ali onde você está.' },
   { ini: 27, fim: 34.5, diz: 'Quem tiver uma dessas cartas <b>mostra só para você</b>. Se você viu, ela não está no envelope.' },
   { ini: 34.5, fim: 41, diz: '<b>Risque no caderno.</b> Se ninguém tiver nenhuma das três, é uma pista e tanto.' },
@@ -19,7 +20,7 @@ export const TOTAL = 50;
 
 const CASA = ['quiteria', 'farinha', 'cozinha'], PALPITE = ['zeca', 'serrote', 'cozinha'];
 const CAMINHO = caminho('b2', 'cozinha'), DADO = CAMINHO.length - 1;
-const LINHAS = [['quem', ['zeca', 'nina', 'quiteria', 'tico']], ['objeto', ['serrote', 'farinha', 'rede', 'carrinho']], ['lugar', ['palco', 'porao', 'farmacia', 'cozinha']]];
+const LINHAS = [['quem', ['zeca', 'nina', 'quiteria', 'tico']], ['objeto', ['serrote', 'farinha', 'rede', 'carrinho']], ['lugar', ['mirante', 'porao', 'farmacia', 'cozinha']]];
 
 /** Sons da aula: [segundo, nome, opções]. */
 export const SONS_DA_AULA = [
@@ -35,7 +36,7 @@ const costas = (classe) => `<div class="a-costas ${classe}">${CARRANCA}</div>`;
 const fone = (quem, classe, miolo) => `<div class="a-fone ${classe}">${retrato(quem)}<div>${miolo}</div></div>`;
 
 const QUADROS = [
-  () => `<div class="a-morto">${CORONEL}</div><div class="a-tres">${['Quem?', 'Com o quê?', 'Onde?'].map((x, i) => `<div class="a-coisa k${i}">${costas('')}<b>${x}</b></div>`).join('')}</div>`,
+  () => `<div class="a-morto">${caso().arte}</div><div class="a-tres">${['Quem?', 'Com o quê?', 'Onde?'].map((x, i) => `<div class="a-coisa k${i}">${costas('')}<b>${x}</b></div>`).join('')}</div>`,
   () => `<div class="a-env">${ENVELOPE}</div>${[0, 1, 2].map((i) => costas(`vai v${i}`)).join('')}
     ${fone('barto', 'f0', costas('') + costas(''))}${fone('nina', 'f1', virada('zeca', 'm0') + virada('carrinho', 'm1'))}${fone('evaristo', 'f2', costas('') + costas(''))}<b class="a-voce">Você</b>`,
   () => `<div class="a-barco">${barco(true)}</div><div class="a-dado">${[2, 6, 3, 5, DADO].map((n, i) => `<div class="d${i}">${face(n)}</div>`).join('')}</div>`,
@@ -49,7 +50,7 @@ const QUADROS = [
 export function montarAula(el, { som, aoFim = () => {}, deitada = innerWidth > innerHeight } = {}) {
   const [L, A] = PALCO[deitada ? 'deitado' : 'emPe'];
   el.innerHTML = `<div class="a-palco ${deitada ? 'deitada' : ''}" style="width:${L}px;height:${A}px"><div class="a-tela">${QUADROS.map((q) => `<div class="a-quadro">${q()}</div>`).join('')}</div>
-    <div class="a-legendas">${CENAS.map((c) => `<p>${c.diz}</p>`).join('')}</div><div class="a-barra"><i></i></div></div>`;
+    <div class="a-legendas">${CENAS.map((c) => `<p>${typeof c.diz === 'string' ? c.diz : c.diz()}</p>`).join('')}</div><div class="a-barra"><i></i></div></div>`;
   const $ = (s) => el.querySelector(s), $$ = (s) => [...el.querySelectorAll(s)], lista = [], usados = [];
   /** Uma animação na linha do tempo. A primeira de cada elemento já o deixa pronto antes da hora. */
   const anima = (alvo, ini, dura, quadros, easing = 'ease-out') => {

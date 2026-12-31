@@ -5,6 +5,9 @@ import * as R from '../docs/regras.js';
 import { VERSOES } from '../docs/casos.js';
 import { criarPalco, foto, novidades } from '../docs/narrador.js';
 import { VOZES } from '../docs/vozes/indice.js';
+import { FALAS as NA_ESTACAO } from '../docs/vozes/estacao.js';
+import { usarCenario } from '../docs/cenario.js';
+import * as roteiro from '../arte/falas.mjs';
 import { criarVoz } from '../docs/voz.js';
 import { pensar } from '../docs/robo.js';
 
@@ -104,16 +107,43 @@ test('voz: toda fala que o jogo pode pedir está gravada, e o áudio bate com o 
     for (const o of R.OBJETOS) assert.ok(n[`fez.${x}.${o.id}`]);
     for (let v = 0; v < VERSOES; v++) assert.ok(n[`motivo.${x}.${v}`]);
   }
-  assert.deepEqual(readdirSync(pasta).sort(), ['indice.js', 'narrador.mp3']);
-  const mp3 = readFileSync(new URL('narrador.mp3', pasta));
-  let fim = 0;
-  for (const [f, [ini, tam, dura]] of Object.entries(n)) {
-    assert.equal(ini, fim, f);
-    assert.equal(mp3[ini], 0xff, `${f} começa num quadro de mp3`);
-    assert.ok(dura > 0.25 && dura < 12, `${f}: ${dura} s`);
-    fim = ini + tam;
+  assert.deepEqual(readdirSync(pasta).sort(), ['estacao.js', 'estacao.mp3', 'indice.js', 'narrador.mp3']);
+  for (const [arquivo, falas] of [['narrador', n], ['estacao', NA_ESTACAO]]) {
+    const mp3 = readFileSync(new URL(`${arquivo}.mp3`, pasta));
+    let fim = 0;
+    for (const [f, [ini, tam, dura]] of Object.entries(falas)) {
+      assert.equal(ini, fim, f);
+      assert.equal(mp3[ini], 0xff, `${f} começa num quadro de mp3`);
+      assert.ok(dura > 0.25 && dura < 12, `${f}: ${dura} s`);
+      fim = ini + tam;
+    }
+    assert.equal(fim, mp3.length);
   }
-  assert.equal(fim, mp3.length);
+  // Na estação, toda fala com texto diferente do barco tem gravação própria.
+  assert.deepEqual(Object.keys(NA_ESTACAO), Object.keys(roteiro.FALAS_ESTACAO));
+  assert.deepEqual(Object.keys(n), Object.keys(roteiro.FALAS));
+  for (const [f, texto] of Object.entries(roteiro.falas('estacao'))) assert.ok(f in NA_ESTACAO || !/Coronel|barco|vapor|remo,|faca de peixe|Comando|Mirante|Palco|Camarotes|Farmácia|Cozinha|Porão|Máquinas/.test(texto), `${f}: ${texto}`);
+});
+
+test('voz: na estação toca a gravação dela, e o que é igual vem do barco', async () => {
+  const pedidos = [], tocou = [];
+  const voz = criarVoz({ clipe: (b, aoTocar) => { tocou.push(b.byteLength); aoTocar(() => {}); } }, async (x) => { pedidos.push(x.arquivo); return new ArrayBuffer(4e6); });
+  voz.preparar();
+  assert.deepEqual(pedidos, ['narrador'], 'no barco, só baixa o do barco');
+  try {
+    usarCenario('estacao');
+    voz.preparar();
+    voz.preparar();
+    assert.deepEqual(pedidos, ['narrador', 'estacao']);
+    await espera(5);
+    voz.falar('em.cozinha');
+    await espera(20);
+    voz.calar();
+    voz.falar('acha.tico');
+    await espera(20);
+    voz.calar();
+    assert.deepEqual(tocou, [NA_ESTACAO['em.cozinha'][1], VOZES.narrador['acha.tico'][1]]);
+  } finally { usarCenario('barco'); }
 });
 
 test('voz: uma fala espera a outra, e calar interrompe', async () => {

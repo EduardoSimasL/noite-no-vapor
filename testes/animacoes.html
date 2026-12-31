@@ -80,7 +80,7 @@ async function palpite(p, trio) {
 const errada = (e) => ({ ...e.solucao, t: 'acusar', quem: R.SUSPEITOS.find((s) => s.id !== e.solucao.quem).id });
 
 const CENAS = [
-  ['História do caso', 'Nas duas telas: a morte do Coronel.', async (p) => {
+  ['História do caso', 'Nas duas telas: quem morreu, e onde.', async (p) => {
     olhar('#tv');
     await nova(p, undefined, true);
     await contou();
@@ -179,6 +179,19 @@ async function rodar(lista) {
   b.onclick = () => rodar(lista);
   botoes.append(b);
 });
+// Troca o cenário das duas telas; vale a partir da próxima animação.
+const cenario = document.createElement('button');
+cenario.className = 'bt claro';
+const rotulo = () => { cenario.textContent = `Cenário: ${p.mesa.cenario === 'estacao' ? 'Estação' : 'Barco'}`; };
+cenario.onclick = async () => {
+  if (ocupado) return;
+  p.mesa.etapa = 'sala';
+  p.escolherCenario(p.mesa.cenario === 'estacao' ? 'barco' : 'estacao');
+  rotulo();
+  await rodar([0]);
+};
+rotulo();
+botoes.append(cenario);
 ocupado = false;
 medir();
 diz.textContent = 'Toque em Ver todas.';
