@@ -12,7 +12,7 @@ for (const c of CENARIOS) test(`toda solução tem história, com motivos difere
     assert.equal(new Set(motivos).size, VERSOES);
     for (const o of OBJETOS) for (const l of LUGARES) for (const m of motivos) {
       const texto = `${comoFoi({ quem: q.id, objeto: o.id, lugar: l.id })} ${m}`;
-      assert.ok(!/undefined|null/.test(texto) && texto.startsWith(q.nome) && texto.includes(o.nome.toLowerCase()) && texto.includes(l.em), texto);
+      assert.ok(!/undefined|null/.test(texto) && texto.startsWith(`O ${caso().vitima}`) && / Foi [oa] /.test(texto) && texto.includes(`${q.nome}.`) && texto.includes(o.nome.toLowerCase()) && texto.includes(l.em), texto);
       assert.ok(texto.length < 200, `longo demais para a TV: ${texto}`);
     }
   }

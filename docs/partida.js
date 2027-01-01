@@ -15,7 +15,7 @@ const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const TAMANHO_CODIGO = 5;
 export const novoCodigo = () => Array.from({ length: TAMANHO_CODIGO }, () => LETRAS[R.sorteio(LETRAS.length)]).join('');
 const novoId = () => Array.from({ length: 10 }, () => R.sorteio(36).toString(36)).join('');
-const NOMES_ROBO = ['Robô Pirarara', 'Robô Dourado', 'Robô Surubim', 'Robô Piaba', 'Robô Traíra', 'Robô Pacu', 'Robô Tucunaré', 'Robô Lambari'];
+export const NOMES_ROBOS = ['Robô Pirarara', 'Robô Dourado', 'Robô Surubim', 'Robô Piaba', 'Robô Traíra', 'Robô Pacu', 'Robô Tucunaré', 'Robô Lambari'];
 
 export const TEMPOS = {
   batida: 4000, tique: 500, robo: 2200,
@@ -181,7 +181,7 @@ export class Partida {
     const m = this.mesa;
     if ( m.etapa !== 'sala' || m.jogadores.length >= R.MAX_JOGADORES) return;
     const livres = this.livres();
-    const nome = NOMES_ROBO.find((n) => !m.jogadores.some((j) => j.nome === n));
+    const nome = NOMES_ROBOS.find((n) => !m.jogadores.some((j) => j.nome === n));
     m.jogadores.push({ id: novoId(), nome, quem: livres[R.sorteio(livres.length)], robo: true });
     this.mudou();
   }

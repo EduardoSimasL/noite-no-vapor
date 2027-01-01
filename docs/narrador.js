@@ -34,8 +34,9 @@ export function novidades(antes, mesa) {
 
 /**
  * Cena: { t, html, batidas, fica, leve }.
- * Batida: { som, fala, espera, dura, pausa, faz }, em segundos. A
- * batida dura o que a fala durar, no mínimo `dura`, e mais a pausa.
+ * Batida: { som, fala, de, espera, dura, pausa, faz }, em segundos. A
+ * batida dura o que a fala durar, no mínimo `dura`, e mais a pausa. `de` é a
+ * pessoa de quem a fala diz o nome.
  * `fica`: depois de contada continua na tela até a próxima. `leve`: não cobre o
  * tabuleiro e some se outra coisa acontecer.
  */
@@ -61,7 +62,7 @@ export function criarPalco({ som, voz, por, bater = () => {}, tirar, aoLivrar = 
     bater(cena, passo++);
     b.faz?.();
     if (b.som) som.tocar(b.som);
-    const fala = b.fala ? voz.falar(b.fala, b.espera) : 0;
+    const fala = b.fala ? voz.falar(b.fala, b.espera, b.de) : 0;
     // Quem fez a batida pode ter trocado a cena.
     if (atual === cena) relogio = setTimeout(batida, (Math.max(fala, b.dura ?? 0) + (b.pausa ?? 0)) * 1000);
   }

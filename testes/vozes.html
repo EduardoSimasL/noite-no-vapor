@@ -1,44 +1,49 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>A voz do Noite no Vapor</title>
 <link rel="stylesheet" href="../docs/estilo.css">
 <style>body{padding:20px;overflow:auto}main{max-width:900px;margin:auto;display:grid;gap:14px}h1{font-size:38px}section{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center;background:var(--noite2);border-radius:12px;padding:12px}section>svg{width:72px;height:72px;border-radius:12px}h2{color:var(--luz);font-size:28px}.linha{flex-wrap:wrap}.linha .bt{flex:none}details{grid-column:1/-1}details button{display:block;background:none;border:0;padding:8px 0;text-align:left;text-decoration:underline}#diz{position:sticky;top:0;background:var(--noite);padding:10px 0;min-height:44px;color:var(--luz)}</style>
-<main><h1>A voz da TV</h1><p id="diz">Toque para ouvir.</p><section></section></main>
+<main><h1>A voz da TV</h1><label>Nome de quem joga: <input id="quem" maxlength="14" placeholder="sorteia um" style="font:inherit;padding:8px"></label><p id="diz">Toque para ouvir.</p><section></section></main>
 <script type="module">
-import { VOZ, falas as roteiro } from '../arte/falas.mjs';
+import { NOMES, VOZ, livros } from '../arte/falas.mjs';
 import { caso } from '../docs/casos.js';
 import { CENARIOS, usarCenario } from '../docs/cenario.js';
 import { LUGARES, OBJETOS, SUSPEITOS } from '../docs/regras.js';
 import { criarSom } from '../docs/som.js';
 import { criarVoz } from '../docs/voz.js';
-const som = criarSom({ aoMudar() {} }), voz = criarVoz(som, (x) => fetch(`../docs/vozes/${x.arquivo}.mp3`).then((r) => r.arrayBuffer()));
+const som = criarSom({ aoMudar() {} }), voz = criarVoz(som, (x) => fetch(`../docs/vozes/${x}`).then((r) => r.arrayBuffer()));
 let FALAS;
 const s = document.querySelector('section'), diz = document.querySelector('#diz'), um = (l) => l[Math.floor(Math.random() * l.length)], alguem = () => um(SUSPEITOS).id;
 Object.assign(window, { som, voz });
+// Com nome: [fala, pessoa]. Sem nada no campo, sorteia um dos gravados.
+const COM = { nome: (n) => `${n}.`, vez: (n) => `Vez de ${n}.`, acha: (n) => `${n} acha:` };
+const pessoa = () => ({ nome: document.querySelector('#quem').value.trim() || um(NOMES), quem: alguem() });
 function tocar(falas) {
   som.acordar();
   voz.calar();
-  diz.textContent = falas.map((f) => FALAS[f]).join(' ');
-  // O primeiro toque ainda está liberando o áudio.
-  setTimeout(() => { let t = 0; for (const f of falas) t = voz.falar(f, t + 0.1); }, som.pronto ? 0 : 200);
+  voz.preparar(falas.filter(Array.isArray).map((f) => f[1]));
+  diz.textContent = falas.map((f) => (Array.isArray(f) ? COM[f[0]](f[1].nome) : FALAS[f])).join(' ');
+  // O primeiro toque ainda está liberando o áudio, e o nome está chegando.
+  setTimeout(() => { for (const f of falas) Array.isArray(f) ? voz.falar(f[0], 0.15, f[1]) : voz.falar(f, 0.15); }, 400);
 }
 const resto = () => [`com.${um(OBJETOS).id}`, `em.${um(LUGARES).id}`];
 const CENAS = {
   'História': () => ['caso', 'pergunta'],
-  Vez: () => [`vez.${alguem()}.${um([0, 1])}`],
-  Palpite: () => [`acha.${alguem()}`, `quem.${alguem()}`, ...resto()],
-  Resposta: () => { const x = alguem(); return [`mostre.${x}`, `mostrou.${x}`]; },
+  Vez: () => um([[['vez', pessoa()]], ['agora', ['nome', pessoa()]]]),
+  Palpite: () => [['acha', pessoa()], `quem.${alguem()}`, ...resto()],
+  Resposta: () => ['mostre', ['nome', pessoa()], 'mostrou'],
   'Ninguém tinha': () => [`ninguem.${um([0, 1])}`],
-  'Acusação': () => { const x = alguem(); return [`acusa.${x}`, `acusou.${x}.${alguem()}`, ...resto(), `errou.${x}`]; },
-  Fim: () => { const x = alguem(); return ['envelope', `venceu.${alguem()}`, `fez.${x}.${um(OBJETOS).id}`, `em.${um(LUGARES).id}`, `motivo.${x}.0`]; },
+  'Acusação': () => ['acusa', ['nome', pessoa()], `foi.${alguem()}`, ...resto(), 'errou'],
+  Fim: () => { const x = alguem(); return ['envelope', 'venceu', ['nome', pessoa()], `fez.${um(OBJETOS).id}`, `em.${um(LUGARES).id}`, `culpa.${x}`, `motivo.${x}.${um([0, 1, 2])}`]; },
 };
 function abrir(qual) {
 usarCenario(qual);
 voz.calar();
 voz.preparar();
-FALAS = roteiro(qual);
-s.innerHTML = `${caso().arte}<div><h2>Narrador</h2><small>Voz ${VOZ}</small><div class="linha"></div></div><details><summary>Todas as falas</summary></details>`;
+FALAS = qual === 'barco' ? livros().barco : { ...livros().barco, ...livros().estacao };
+s.innerHTML = `${caso().arte}<div><h2>Narrador</h2><small>Voz ${VOZ}</small><div class="linha"></div></div><details><summary>Todas as falas</summary></details><details><summary>Todos os nomes</summary></details>`;
 for (const c of CENARIOS) { const b = document.createElement('button'); b.className = `bt ${c.id === qual ? 'claro' : ''}`; b.textContent = c.nome; b.onclick = () => abrir(c.id); s.querySelector('.linha').append(b); }
 for (const [nome, falas] of Object.entries(CENAS)) { const b = document.createElement('button'); b.className = 'bt'; b.textContent = nome; b.onclick = () => tocar(falas()); s.querySelector('.linha').append(b); }
 for (const [f, texto] of Object.entries(FALAS)) { const b = document.createElement('button'); b.textContent = texto; b.onclick = () => tocar([f]); s.querySelector('details').append(b); }
+for (const n of NOMES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => tocar([['nome', { nome: n }], ['vez', { nome: n }], ['acha', { nome: n }]]); s.querySelector('details:last-child').append(b); }
 }
 abrir('barco');
 </script></html>

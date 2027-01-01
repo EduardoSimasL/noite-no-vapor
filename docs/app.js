@@ -343,8 +343,16 @@ function caderno() {
 // ------------------------------------------------------------------ folhas
 
 let aberta = null; // { nome, ...escolhas }
+/** O que já foi escolhido não se perde ao fechar a folha ou ao ir olhar o caderno. */
+let rascunho = null;
+function escolhendoEm(nomeFolha) {
+  const chave = `${p.mesa.sala}.${p.mesa.partida}.${p.pub.passo}.${nomeFolha}`;
+  if (rascunho?.chave !== chave) rascunho = { nome: nomeFolha, chave };
+  rascunho.certeza = false;
+  return rascunho;
+}
 function abrir(nomeFolha, extra = {}) {
-  aberta = { nome: nomeFolha, ...extra };
+  aberta = ESCOLHAS.includes(nomeFolha) ? escolhendoEm(nomeFolha) : { nome: nomeFolha, ...extra };
   pintarFolha();
   if (!folha.open) { folha.showModal(); folha.focus(); } // Sem isto o primeiro botão abre com contorno, como se estivesse marcado.
   folha.scrollTop = 0; // Só vale com a folha aberta.
@@ -353,15 +361,29 @@ function fechar() { aberta = null; folha._html = null; if (folha.open) folha.clo
 folha.addEventListener('close', () => { aberta = null; });
 folha.addEventListener('click', (e) => { if (e.target === folha) fechar(); });
 
+// Quem está escolhendo precisa das anotações: estas folhas trocam entre si por guias no alto.
+const ESCOLHAS = ['palpite', 'acusar', 'mostrar'];
+const CONSULTAS = { caderno: 'Caderno', mao: 'Cartas', diario: 'Palpites' };
+/** As escolhas que valem agora. Se o tempo acabar, a folha não pode ficar na tela. */
+const podeEscolher = (qual) => p.pub?.fase !== 'fim' && p.quemAge() === p.eu.id && !p.acao && (qual === 'acusar' ? ['rolar', 'agir'].includes(p.pub.fase) : p.pub.fase === qual);
+/** A escolha que espera enquanto a pessoa consulta o caderno. */
+const pendente = () => (aberta.volta && podeEscolher(aberta.volta) ? aberta.volta : ['palpite', 'mostrar'].find(podeEscolher));
+function guias() {
+  const em = ESCOLHAS.includes(aberta.nome) ? aberta.nome : aberta.nome in CONSULTAS ? pendente() : null;
+  if (!em) return '';
+  const guia = (id, texto, sim) => `<button data-faz="guia" data-id="${id}" data-volta="${em}" aria-pressed="${sim}">${texto}</button>`;
+  return `<div class="guias">${guia(em, 'Escolher <i class="resta" hidden></i>', em === aberta.nome)}${Object.keys(CONSULTAS).map((c) => guia(c, CONSULTAS[c], c === aberta.nome)).join('')}</div>`;
+}
+
 const FOLHAS = {
-  caderno: () => `<h2>Caderno</h2><p class="miudo">O que é certo já vem marcado. Toque para anotar o resto: ✗ não tem, ? talvez, ✓ tem. Toque no nome para destacar.</p><div style="margin:0 -14px">${caderno()}</div><div class="preso">${fecho}</div>`,
+  caderno: () => `<h2>Caderno</h2><p class="miudo">O que é certo já vem marcado. Toque para anotar o resto: ✗ não tem, ? talvez, ✓ tem. Toque no nome para destacar.</p><div style="margin:0 -14px">${caderno()}</div><div class="preso">${fechoConsulta()}</div>`,
   mao: () => `<h2>Minhas cartas</h2><div class="cartas">${p.priv.mao.map((c) => cartao(c)).join('')}</div>${p.pub.mesa.length ? `<h3>Abertas na mesa</h3><div class="cartas">${p.pub.mesa.map((c) => cartao(c)).join('')}</div>` : ''}
-    ${p.priv.vistos.length ? `<h3>Cartas que você viu</h3><div class="cartas">${p.priv.vistos.map((v) => cartao(v.carta, { sei: nome(v.de) })).join('')}</div>` : ''}${fecho}`,
-  diario: () => `<h2>Palpites</h2>${lances(p.pub).length ? `<ul class="diario">${lances(p.pub).reverse().map((h) => `<li>${trio(h)}<div>${fala(h)}</div></li>`).join('')}</ul>` : '<p>Ninguém deu palpite ainda.</p>'}${fecho}`,
+    ${p.priv.vistos.length ? `<h3>Cartas que você viu</h3><div class="cartas">${p.priv.vistos.map((v) => cartao(v.carta, { sei: nome(v.de) })).join('')}</div>` : ''}${fechoConsulta()}`,
+  diario: () => `<h2>Palpites</h2>${lances(p.pub).length ? `<ul class="diario">${lances(p.pub).reverse().map((h) => `<li>${trio(h)}<div>${fala(h)}</div></li>`).join('')}</ul>` : '<p>Ninguém deu palpite ainda.</p>'}${fechoConsulta()}`,
   palpite: () => {
     const onde = p.pub.pos[p.pub.jogadores[p.pub.vez].quem], pronto = aberta.quem && aberta.objeto;
     return `<h2>${carta(onde).em[0].toUpperCase() + carta(onde).em.slice(1)}</h2><p>Quem matou o ${caso().vitima}, e com o quê?</p>${escolha('quem')}${escolha('objeto')}
-      <div class="preso"><button class="bt forte" style="width:100%" data-faz="mandarpalpite" ${pronto ? '' : 'disabled'}>${pronto ? `${carta(aberta.quem).nome}, com ${carta(aberta.objeto).com}` : 'Escolha os dois'}</button></div>`;
+      <div class="preso linha"><button class="bt" data-faz="fechar">Voltar</button><button class="bt forte" data-faz="mandarpalpite" ${pronto ? '' : 'disabled'}>${pronto ? `${carta(aberta.quem).nome}, com ${carta(aberta.objeto).com}` : 'Escolha os dois'}</button></div>`;
   },
   acusar: () => {
     const pronto = aberta.quem && aberta.objeto && aberta.lugar;
@@ -384,6 +406,7 @@ const FOLHAS = {
     ${p.organizo ? `<button class="bt forte" data-faz="comecar">Jogar de novo</button>${p.canal ? '<button class="bt" data-faz="voltarsala">Mudar jogadores ou cenário</button>' : ''}${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}` : `<p>${organizador() ? `${esc(organizador())} pode começar outra.` : 'A próxima partida começa na TV.'}</p>`}<button class="bt leve" data-faz="sairmesmo">Sair</button></div>`; },
 };
 const fecho = '<button class="bt" data-faz="fechar">Fechar</button>';
+const fechoConsulta = () => { const em = pendente(); return em ? `<button class="bt" data-faz="guia" data-id="${em}">${{ palpite: 'Voltar ao palpite', acusar: 'Voltar à acusação', mostrar: 'Voltar à escolha da carta' }[em]}</button>` : fecho; };
 const cartao = (c, { faz, sim, sei, vista, classe = '' } = {}) =>
   `<${faz ? 'button' : 'div'} class="carta ${classe} ${sim ? 'sim' : ''} ${vista ? 'vista' : ''}" ${faz ? `data-faz="${faz}" data-id="${c}"` : ''}>${figura(c)}<span>${carta(c).nome}</span>${sei ? `<i class="sei" style="font-style:normal">${sei}</i>` : ''}</${faz ? 'button' : 'div'}>`;
 /** Uma carta que chega de costas e vira. `espera` em segundos; `lado` é de onde ela vem do envelope: 1, 0 ou -1. */
@@ -410,7 +433,10 @@ function escolha(t) {
 function pintarFolha() {
   if (!aberta) return;
   if (!['regras', 'codigo', 'ajudatv'].includes(aberta.nome) && p.tela !== 'jogo') return fechar();
-  poe(folha, `<div class="folha">${FOLHAS[aberta.nome]()}</div>`);
+  const alto = guias();
+  poe(folha, `<div class="folha ${alto ? 'comguias' : ''}">${alto}${FOLHAS[aberta.nome]()}</div>`);
+  const resta = $('.resta', folha), falta = segundos();
+  if (resta) { resta.hidden = falta === null; resta.textContent = falta ?? ''; resta.classList.toggle('pouco', falta <= 10); }
 }
 
 /** Folhas que abrem sem ninguém pedir, uma vez por momento da partida. */
@@ -425,8 +451,8 @@ function folhasSozinhas(pub, eu, age) {
     if (inicio(pub) && !p.olhandoTv) return abrir('caso');
   }
   // Uma escolha que já não vale (o tempo acabou) não pode ficar na tela.
-  const vale = { palpite: pub.fase === 'palpite' && age === eu, acusar: ['rolar', 'agir'].includes(pub.fase) && age === eu, mostrar: pub.fase === 'mostrar' && age === eu, fim: pub.fase === 'fim' && !p.mesa.noite?.fim, campeao: !!p.mesa.noite?.fim, caso: pub.fase !== 'fim' };
-  if (aberta && vale[aberta.nome] === false) fechar();
+  const vale = { fim: pub.fase === 'fim' && !p.mesa.noite?.fim, campeao: !!p.mesa.noite?.fim, caso: pub.fase !== 'fim' };
+  if (aberta && (vale[aberta.nome] === false || (ESCOLHAS.includes(aberta.nome) && !podeEscolher(aberta.nome)))) fechar();
   const u = p.priv?.ultima, chave = u ? `${u.passo}` : '';
   if (u && visto.ultima !== chave) {
     visto.ultima = chave;
@@ -517,7 +543,8 @@ const palco = criarPalco({
 });
 const quemE = (id) => jog(id).quem;
 const autor = (id) => `<div class="autor">${retrato(quemE(id))}<div><b>${nome(id)}</b><small>${carta(quemE(id)).nome}, ${carta(quemE(id)).papel}</small></div></div>`;
-const tresNaMesa = (h) => `<div class="tres">${[h.quem, h.objeto, h.lugar].map((c, i) => cartaVirando(c, { espera: 0, em: i + 1 })).join('')}</div>`;
+/** As três cartas viram uma por uma; a primeira, na batida `em`. */
+const tresNaMesa = (h, em) => `<div class="tres">${[h.quem, h.objeto, h.lugar].map((c, i) => cartaVirando(c, { espera: 0, em: em + i })).join('')}</div>`;
 /** Falas com duas versões se revezam. */
 let revezo = 0;
 const reveza = () => (revezo = 1 - revezo);
@@ -527,36 +554,36 @@ const CENAS = {
     batidas: [{ som: 'apito', dura: 1.7 }, { fala: p.mesa.noite?.partidas ? 'outra' : 'caso', pausa: 0.2 }, { fala: 'pergunta', pausa: 0.7 }] }),
   vez() {
     const j = p.pub.jogadores[p.pub.vez];
-    return { t: 'vez', leve: true, html: `<div class="faixa">${retrato(j.quem)}<h2>Vez de ${nome(j.id)}</h2></div>`, batidas: [{ som: 'virou', dura: 0.45 }, { fala: `vez.${j.quem}.${reveza()}`, pausa: 0.9 }] };
+    return { t: 'vez', leve: true, html: `<div class="faixa">${retrato(j.quem)}<h2>Vez de ${nome(j.id)}</h2></div>`, batidas: [{ som: 'virou', dura: 0.45 }, ...(reveza() ? [{ fala: 'agora' }, { fala: 'nome', de: j, pausa: 0.9 }] : [{ fala: 'vez', de: j, pausa: 0.9 }])] };
   },
   palpite(h) {
-    const q = quemE(h.de), quem = h.responde ?? h.mostrou, v = reveza(), n = h.passaram.length;
-    return { t: 'palpite', fica: !!quem, html: `<div class="cena palpite">${autor(h.de)}${tresNaMesa(h)}
-      <ul class="respostas">${h.passaram.map((id, i) => `<li data-em="${4 + i}">${retrato(quemE(id))}<small>não tem</small></li>`).join('')}${quem ? `<li class="tem" data-em="${4 + n}">${retrato(quemE(quem))}<small>tem!</small></li>` : ''}</ul>
-      <h2 data-em="${4 + n}" class="${quem ? '' : 'nada'}">${quem ? `${nome(quem)} vai mostrar uma carta` : 'Ninguém tinha nenhuma!'}</h2></div>`,
-    batidas: [{ som: 'palpite', espera: 0.6, fala: `acha.${q}`, pausa: 0.25 }, { fala: `quem.${h.quem}`, pausa: 0.1 }, { fala: `com.${h.objeto}`, pausa: 0.1 }, { fala: `em.${h.lugar}`, pausa: 0.6 },
+    // Quem tem a carta só aparece quando o narrador diz o nome, uma batida depois.
+    const quem = h.responde ?? h.mostrou, v = reveza(), fim = 4 + h.passaram.length + (quem ? 1 : 0);
+    return { t: 'palpite', fica: !!quem, html: `<div class="cena palpite">${autor(h.de)}${tresNaMesa(h, 1)}
+      <ul class="respostas">${h.passaram.map((id, i) => `<li data-em="${4 + i}">${retrato(quemE(id))}<small>não tem</small></li>`).join('')}${quem ? `<li class="tem" data-em="${fim}">${retrato(quemE(quem))}<small>tem!</small></li>` : ''}</ul>
+      <h2 data-em="${fim}" class="${quem ? '' : 'nada'}">${quem ? `${nome(quem)} vai mostrar uma carta` : 'Ninguém tinha nenhuma!'}</h2></div>`,
+    batidas: [{ som: 'palpite', espera: 0.6, fala: 'acha', de: jog(h.de), pausa: 0.25 }, { fala: `quem.${h.quem}`, pausa: 0.1 }, { fala: `com.${h.objeto}`, pausa: 0.1 }, { fala: `em.${h.lugar}`, pausa: 0.6 },
       ...h.passaram.map(() => ({ som: 'passou', dura: 0.55 })),
-      quem ? { fala: `mostre.${quemE(quem)}`, dura: 1.5 } : { som: 'ninguem', espera: 0.7, fala: `ninguem.${v}`, pausa: 1.2 }] };
+      ...(quem ? [{ fala: 'mostre' }, { fala: 'nome', de: jog(quem), dura: 1.2 }] : [{ som: 'ninguem', espera: 0.7, fala: `ninguem.${v}`, pausa: 1.2 }])] };
   },
   mostrou: (h) => ({ t: 'mostrou', html: `<div class="cena mostrou"><div class="troca">${retrato(quemE(h.mostrou))}<div class="passando"><div class="verso">${CARRANCA}</div></div>${retrato(quemE(h.de))}</div><h2>${nome(h.mostrou)} mostrou uma carta</h2><p>Só ${nome(h.de)} viu qual.</p></div>`,
-    batidas: [{ som: 'carta', espera: 0.3, fala: `mostrou.${quemE(h.mostrou)}`, dura: 1.8, pausa: 0.7 }] }),
+    batidas: [{ som: 'carta', espera: 0.3, fala: 'mostrou', dura: 1.8, pausa: 0.7 }] }),
   acusacao(h) {
-    const q = quemE(h.de);
-    return { t: 'acusacao', html: `<div class="cena palpite acusa"><p class="etiqueta">Acusação</p>${autor(h.de)}${tresNaMesa(h)}<h2 data-em="4">${h.certo ? '' : 'Errou!'}</h2><p data-em="4">${h.certo ? '' : 'Sai da investigação, mas continua mostrando cartas.'}</p></div>`,
-      batidas: [{ som: 'palpite', espera: 0.5, fala: `acusa.${q}`, pausa: 0.2 }, { fala: `acusou.${q}.${h.quem}`, pausa: 0.1 }, { fala: `com.${h.objeto}`, pausa: 0.1 }, { fala: `em.${h.lugar}`, pausa: 1.3 },
-        ...(h.certo ? [] : [{ som: 'erro', espera: 1.5, fala: `errou.${q}`, pausa: 0.8, faz() { $('.cena.acusa')?.classList.add('errou'); tremer($('.palcao')); } }])] };
+    return { t: 'acusacao', html: `<div class="cena palpite acusa"><p class="etiqueta">Acusação</p>${autor(h.de)}${tresNaMesa(h, 2)}<h2 data-em="5">${h.certo ? '' : 'Errou!'}</h2><p data-em="5">${h.certo ? '' : 'Sai da investigação, mas continua mostrando cartas.'}</p></div>`,
+      batidas: [{ som: 'palpite', espera: 0.5, fala: 'acusa' }, { fala: 'nome', de: jog(h.de), pausa: 0.5 }, { fala: `foi.${h.quem}`, pausa: 0.1 }, { fala: `com.${h.objeto}`, pausa: 0.1 }, { fala: `em.${h.lugar}`, pausa: 1.3 },
+        ...(h.certo ? [] : [{ som: 'erro', espera: 1.5, fala: 'errou', pausa: 0.8, faz() { $('.cena.acusa')?.classList.add('errou'); tremer($('.palcao')); } }])] };
   },
   fim() {
-    const { pub } = p, s = pub.solucao, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo), q = quemE(pub.vencedor);
+    const { pub } = p, s = pub.solucao, certo = pub.historia.some((h) => h.t === 'acusacao' && h.certo);
     return { t: 'fim', fica: true, html: `<div class="cena final ${certo ? '' : 'sobrou'}"><div class="caixa">${ENVELOPE}<div class="carranca">${caso().arte}</div></div><h2>${nome(pub.vencedor)} ${certo ? 'resolveu o caso' : 'foi quem sobrou'}</h2>${certo ? '' : `<p>${porqueSobrou(pub.vencedor)}</p>`}<div class="tres">${tresCartas(s, true)}</div>${historia(s)}${p.souDono ? `<div class="linha"><button class="bt forte" data-faz="comecar">Jogar de novo</button><button class="bt" data-faz="voltarsala">Mudar jogadores ou cenário</button>${podeEncerrar() ? '<button class="bt" data-faz="encerrarnoite">Encerrar a noite</button>' : ''}</div>` : ''}</div>`,
       batidas: [{ fala: 'envelope', dura: REVELA, faz(corrido) { if (!corrido) for (const x of CARTAS_SAEM) som.tocar('carta', x); } },
         { som: 'fim', dura: 1.9, faz() { revelado = true; $('.cena.final')?.classList.add('aberto'); pintarLado(); } },
-        ...(certo ? [{ fala: `venceu.${q}`, pausa: 0.4 }] : [{ fala: 'sobrou', pausa: 0.1 }, { fala: `restou.${q}`, pausa: 0.4 }]),
-        { fala: `fez.${s.quem}.${s.objeto}` }, { fala: `em.${s.lugar}`, pausa: 0.3 }, { fala: `motivo.${s.quem}.${(p.mesa.caso ?? 0) % VERSOES}`, pausa: 0.5 }] };
+        { fala: certo ? 'venceu' : 'sobrou' }, { fala: 'nome', de: jog(pub.vencedor), pausa: 0.5 },
+        { fala: `fez.${s.objeto}` }, { fala: `em.${s.lugar}`, pausa: 0.4 }, { fala: `culpa.${s.quem}`, pausa: 0.3 }, { fala: `motivo.${s.quem}.${(p.mesa.caso ?? 0) % VERSOES}`, pausa: 0.5 }] };
   },
   noite() {
     const topo = placar().filter((j) => j.lugar === 1), um = topo.length === 1;
-    return { t: 'noite', fica: true, html: cenaCampeao(), batidas: [{ fala: um ? 'noite' : 'empate', dura: 1 }, { som: 'fim', dura: 1.3, faz() { revelado = true; pintarLado(); } }, ...(um ? [{ fala: `nome.${topo[0].quem}` }] : [])] };
+    return { t: 'noite', fica: true, html: cenaCampeao(), batidas: [{ fala: um ? 'noite' : 'empate', dura: 1 }, { som: 'fim', dura: 1.3, faz() { revelado = true; pintarLado(); } }, ...(um ? [{ fala: 'nome', de: topo[0] }] : [])] };
   },
 };
 
@@ -680,7 +707,7 @@ function pintar() {
   const t = p.tela, chave = `${p.tv ? 'tv.' : ''}${t}.${cenario()}`;
   if (t === 'sala' || p.tv) adiantarBarco();
   if (t === 'sala') ouvirSala();
-  if (p.tv) voz.preparar();
+  if (p.tv) voz.preparar(p.mesa?.jogadores);
   if (p.tv && t !== 'jogo') { if (telaAtual !== chave) { palco.esvaziar(); contada = null; } telaAtual = chave; poe(app, telaTvSala()); return; }
   if (t === 'jogo') {
     if (telaAtual !== chave) {
@@ -770,7 +797,7 @@ const FAZ = {
   trocarvista: () => { verBarco = !mostraBarco(); pintar(); },
   fechar, rolar: () => { dado?.sacudir(); jogar({ t: 'rolar' }); }, ficar: () => jogar({ t: 'ficar' }), passar: () => jogar({ t: 'passar' }),
   palpite: () => abrir('palpite'), acusar: () => abrir('acusar'), mostrar: () => abrir('mostrar'), verfim: () => abrir(p.mesa.noite?.fim ? 'campeao' : 'fim'),
-  caderno: () => abrir('caderno'), mao: () => abrir('mao'), diario: () => { abrir('diario'); contarNovos(p.pub); }, menu: () => abrir('menu'), regras: () => abrir('regras'), ajudatv: () => abrir('ajudatv'),
+  caderno: () => abrir('caderno'), mao: () => abrir('mao'), diario: () => { abrir('diario'); contarNovos(p.pub); }, guia: (d) => { abrir(d.id, { volta: d.volta }); contarNovos(p.pub); }, menu: () => abrir('menu'), regras: () => abrir('regras'), ajudatv: () => abrir('ajudatv'),
   'escolher.quem': (d) => { aberta.quem = d.id; aberta.certeza = false; pintarFolha(); },
   'escolher.objeto': (d) => { aberta.objeto = d.id; aberta.certeza = false; pintarFolha(); },
   'escolher.lugar': (d) => { aberta.lugar = d.id; aberta.certeza = false; pintarFolha(); },

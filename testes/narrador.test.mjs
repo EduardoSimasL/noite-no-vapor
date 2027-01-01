@@ -4,8 +4,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as R from '../docs/regras.js';
 import { VERSOES } from '../docs/casos.js';
 import { criarPalco, foto, novidades } from '../docs/narrador.js';
-import { VOZES } from '../docs/vozes/indice.js';
-import { FALAS as NA_ESTACAO } from '../docs/vozes/estacao.js';
+import { FALAS as NO_BARCO, ARQUIVO as DO_BARCO } from '../docs/vozes/barco.js';
+import { FALAS as NA_ESTACAO, ARQUIVO as DA_ESTACAO } from '../docs/vozes/estacao.js';
+import { NOMES } from '../docs/vozes/nomes.js';
+import { acharNome, chaveDoNome } from '../docs/nomes.js';
+import { NOMES_ROBOS } from '../docs/partida.js';
 import { usarCenario } from '../docs/cenario.js';
 import * as roteiro from '../arte/falas.mjs';
 import { criarVoz } from '../docs/voz.js';
@@ -98,64 +101,105 @@ test('narrador: pular mostra tudo de uma vez e segue', async () => {
   assert.equal(palco.cena.t, 'b');
 });
 
+/** O que o índice diz e o que o arquivo tem: cada fala começa num quadro de mp3 e emenda na anterior. */
+function conferir(mp3, falas) {
+  let fim = 0;
+  for (const [f, ini, tam, dura] of falas) {
+    assert.equal(ini, fim, f);
+    assert.equal(mp3[ini], 0xff, `${f} começa num quadro de mp3`);
+    assert.ok(dura > 0.2 && dura < 13, `${f}: ${dura} s`);
+    fim = ini + tam;
+  }
+  assert.equal(fim, mp3.length);
+}
+
 test('voz: toda fala que o jogo pode pedir está gravada, e o áudio bate com o índice', () => {
-  const s = R.SUSPEITOS.map((x) => x.id), pasta = new URL('../docs/vozes/', import.meta.url), n = VOZES.narrador;
-  for (const f of ['caso', 'outra', 'pergunta', 'ninguem.0', 'ninguem.1', 'envelope', 'sobrou', 'noite', 'empate', ...[1, 2, 3, 4, 5, 6].map((x) => `dado.${x}`), ...R.OBJETOS.map((o) => `com.${o.id}`), ...R.LUGARES.map((l) => `em.${l.id}`)]) assert.ok(n[f], f);
-  for (const x of s) {
-    for (const f of [`vez.${x}.0`, `vez.${x}.1`, ...['acha', 'quem', 'mostre', 'mostrou', 'acusa', 'errou', 'venceu', 'restou', 'nome'].map((t) => `${t}.${x}`)]) assert.ok(n[f], f);
-    for (const y of s) assert.ok(n[`acusou.${x}.${y}`], `${x} acusou ${y}`);
-    for (const o of R.OBJETOS) assert.ok(n[`fez.${x}.${o.id}`]);
-    for (let v = 0; v < VERSOES; v++) assert.ok(n[`motivo.${x}.${v}`]);
-  }
-  assert.deepEqual(readdirSync(pasta).sort(), ['estacao.js', 'estacao.mp3', 'indice.js', 'narrador.mp3']);
-  for (const [arquivo, falas] of [['narrador', n], ['estacao', NA_ESTACAO]]) {
-    const mp3 = readFileSync(new URL(`${arquivo}.mp3`, pasta));
-    let fim = 0;
-    for (const [f, [ini, tam, dura]] of Object.entries(falas)) {
-      assert.equal(ini, fim, f);
-      assert.equal(mp3[ini], 0xff, `${f} começa num quadro de mp3`);
-      assert.ok(dura > 0.25 && dura < 12, `${f}: ${dura} s`);
-      fim = ini + tam;
-    }
-    assert.equal(fim, mp3.length);
-  }
+  const pasta = new URL('../docs/vozes/', import.meta.url), s = R.SUSPEITOS.map((x) => x.id);
+  const soltas = ['caso', 'outra', 'pergunta', 'ninguem.0', 'ninguem.1', 'agora', 'mostre', 'mostrou', 'palpite', 'acusa', 'errou', 'envelope', 'venceu', 'sobrou', 'noite', 'empate', ...[1, 2, 3, 4, 5, 6].map((x) => `dado.${x}`)];
+  for (const f of [...soltas, ...R.OBJETOS.flatMap((o) => [`com.${o.id}`, `fez.${o.id}`]), ...R.LUGARES.map((l) => `em.${l.id}`), ...s.flatMap((x) => [`quem.${x}`, `foi.${x}`, `culpa.${x}`, ...Array.from({ length: VERSOES }, (_, v) => `motivo.${x}.${v}`)])]) assert.ok(NO_BARCO[f], f);
+  // O que app.js pede também não pode ter sobrado de um roteiro antigo.
+  const app = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8');
+  for (const [, f] of app.matchAll(/fala: '([a-z]+)'/g)) assert.ok(NO_BARCO[f] || ['nome', 'vez', 'acha'].includes(f), f);
+  assert.deepEqual(readdirSync(pasta).sort(), ['barco.js', DO_BARCO, 'estacao.js', DA_ESTACAO, 'nomes', 'nomes.js'].sort());
+  for (const [arquivo, falas] of [[DO_BARCO, NO_BARCO], [DA_ESTACAO, NA_ESTACAO]]) conferir(readFileSync(new URL(arquivo, pasta)), Object.entries(falas).map(([f, x]) => [f, ...x]));
   // Na estação, toda fala com texto diferente do barco tem gravação própria.
-  assert.deepEqual(Object.keys(NA_ESTACAO), Object.keys(roteiro.FALAS_ESTACAO));
-  assert.deepEqual(Object.keys(n), Object.keys(roteiro.FALAS));
-  for (const [f, texto] of Object.entries(roteiro.falas('estacao'))) assert.ok(f in NA_ESTACAO || !/Coronel|barco|vapor|remo,|faca de peixe|Comando|Mirante|Palco|Camarotes|Farmácia|Cozinha|Porão|Máquinas/.test(texto), `${f}: ${texto}`);
+  const { barco, estacao } = roteiro.livros();
+  assert.deepEqual(Object.keys(NO_BARCO), Object.keys(barco));
+  assert.deepEqual(Object.keys(NA_ESTACAO), Object.keys(estacao));
+  for (const [f, texto] of Object.entries({ ...barco, ...estacao })) assert.ok(f in NA_ESTACAO || !/Coronel|barco|vapor|remo,|faca de peixe|Comando|Mirante|Palco|Camarotes|Farmácia|Cozinha|Porão|Máquinas/.test(texto), `${f}: ${texto}`);
 });
 
+test('voz: os nomes gravados batem com a lista, e todo robô e personagem tem o seu', () => {
+  const pasta = new URL('../docs/vozes/nomes/', import.meta.url);
+  assert.deepEqual(Object.keys(NOMES), roteiro.NOMES.map(chaveDoNome));
+  assert.deepEqual(readdirSync(pasta).sort(), Object.keys(NOMES).map((k) => `${k}.mp3`).sort());
+  for (const [k, [, a, x, b, y, c, z]] of Object.entries(NOMES)) conferir(readFileSync(new URL(`${k}.mp3`, pasta)), [[k, 0, a, x], [k, a, b, y], [k, a + b, c, z]]);
+  for (const n of [...NOMES_ROBOS, ...R.SUSPEITOS.map((s) => s.nome), 'Detetive']) assert.ok(acharNome(n, NOMES), n);
+});
+
+test('voz: o nome digitado acha a gravação pelo som, com apelido, sobrenome e tratamento', () => {
+  for (const [digitado, gravado] of [['Thiago', 'Tiago'], ['MATHEUS', 'Mateus'], ['Eduuu', 'Edu'], ['Edu Simas', 'Edu'], ['ju 🎉', 'Ju'], ['Tia Lu', 'Lu'], ['Luiz', 'Luís'], ['Nathália', 'Natália'], ['Jhonatan', 'Jonatan'], ['Rachel', 'Raquel'], ['Kaio', 'Caio'], ['Izabella', 'Isabela'], ['Phelipe', 'Felipe'], ['ana clara', 'Ana Clara'], ['Ana Souza', 'Ana'], ['Vô', 'Vô'], ['Vó', 'Vó'], ['Jo', 'Jô'], ['Robô Pacu', 'Pacu'], ['Mateus_10', 'Mateus']]) assert.equal(acharNome(digitado, NOMES), chaveDoNome(gravado), digitado);
+  for (const estranho of ['', '  ', '123', '🎉', 'Xyzk', 'toString', 'constructor', '__proto__']) assert.equal(acharNome(estranho, NOMES), null, estranho);
+});
+
+function vozDeTeste(aparelho = () => null) {
+  const pedidos = [], tocou = [], cortou = [];
+  const som = { clipe: (b, aoTocar) => { tocou.push(b.byteLength); aoTocar(() => cortou.push(b.byteLength)); } };
+  return { pedidos, tocou, cortou, voz: criarVoz(som, async (x) => { pedidos.push(x); return new ArrayBuffer(4e6); }, aparelho) };
+}
+
 test('voz: na estação toca a gravação dela, e o que é igual vem do barco', async () => {
-  const pedidos = [], tocou = [];
-  const voz = criarVoz({ clipe: (b, aoTocar) => { tocou.push(b.byteLength); aoTocar(() => {}); } }, async (x) => { pedidos.push(x.arquivo); return new ArrayBuffer(4e6); });
+  const { voz, pedidos, tocou } = vozDeTeste();
   voz.preparar();
-  assert.deepEqual(pedidos, ['narrador'], 'no barco, só baixa o do barco');
+  assert.deepEqual(pedidos, [DO_BARCO], 'no barco, só baixa o do barco');
   try {
     usarCenario('estacao');
     voz.preparar();
     voz.preparar();
-    assert.deepEqual(pedidos, ['narrador', 'estacao']);
+    assert.deepEqual(pedidos, [DO_BARCO, DA_ESTACAO]);
     await espera(5);
-    voz.falar('em.cozinha');
-    await espera(20);
-    voz.calar();
-    voz.falar('acha.tico');
-    await espera(20);
-    voz.calar();
-    assert.deepEqual(tocou, [NA_ESTACAO['em.cozinha'][1], VOZES.narrador['acha.tico'][1]]);
+    for (const f of ['em.cozinha', 'foi.tico']) { voz.falar(f); await espera(20); voz.calar(); }
+    assert.deepEqual(tocou, [NA_ESTACAO['em.cozinha'][1], NO_BARCO['foi.tico'][1]]);
   } finally { usarCenario('barco'); }
 });
 
+test('voz: diz o nome que a pessoa digitou, e só baixa o de quem está na sala', async () => {
+  const { voz, pedidos, tocou } = vozDeTeste(), edu = { nome: 'Edu Simas', quem: 'tico' };
+  voz.preparar([edu, { nome: 'Xyzk', quem: 'nina' }, { nome: 'Robô Pacu', quem: 'zeca' }]);
+  assert.deepEqual(pedidos, [DO_BARCO, `nomes/edu.mp3?${NOMES.edu[0]}`, `nomes/${chaveDoNome('Pacu')}.mp3?${NOMES[chaveDoNome('Pacu')][0]}`]);
+  await espera(5);
+  const { edu: [, a, x, b, y, c, z] } = NOMES;
+  for (const [f, tam, dura] of [['nome', a, x], ['vez', b, y], ['acha', c, z]]) {
+    assert.ok(Math.abs(voz.falar(f, 0, edu) - dura) < 0.05, f);
+    await espera(10);
+    voz.calar();
+    assert.equal(tocou.pop(), tam, f);
+  }
+});
+
+test('voz: nome sem gravação é dito pelo aparelho; sem voz no aparelho, entra o personagem', async () => {
+  const alguem = { nome: 'Xyzk', quem: 'nina' }, { voz, tocou } = vozDeTeste();
+  voz.preparar([alguem]);
+  await espera(5);
+  const ate = voz.falar('vez', 0, alguem), certo = NO_BARCO.agora[2] + NO_BARCO['quem.nina'][2];
+  assert.ok(Math.abs(ate - certo) < 0.05);
+  await espera(ate * 1000 + 30);
+  assert.deepEqual(tocou, [NO_BARCO.agora[1], NO_BARCO['quem.nina'][1]]);
+  const comVoz = vozDeTeste(() => ({ lang: 'pt-BR' }));
+  assert.ok(comVoz.voz.falar('vez', 0, alguem) > 0.8);
+  await espera(20);
+  assert.deepEqual(comVoz.tocou, [], 'não toca a gravação do personagem por cima');
+});
+
 test('voz: uma fala espera a outra, e calar interrompe', async () => {
-  const tocou = [], cortou = [];
-  const voz = criarVoz({ clipe: (b, aoTocar) => { tocou.push(b.byteLength); aoTocar(() => cortou.push(b.byteLength)); } }, async () => new ArrayBuffer(4e6));
+  const { voz, tocou, cortou } = vozDeTeste();
   voz.preparar();
   await espera(5);
   const a = voz.falar('com.rede'), b = voz.falar('com.serrote');
-  assert.ok(Math.abs(a - VOZES.narrador['com.rede'][2]) < 0.05);
-  assert.ok(Math.abs(b - a - VOZES.narrador['com.serrote'][2]) < 0.05);
+  assert.ok(Math.abs(a - NO_BARCO['com.rede'][2]) < 0.05);
+  assert.ok(Math.abs(b - a - NO_BARCO['com.serrote'][2]) < 0.05);
   await espera(20);
-  assert.deepEqual(tocou, [VOZES.narrador['com.rede'][1]]);
+  assert.deepEqual(tocou, [NO_BARCO['com.rede'][1]]);
   voz.calar();
   assert.deepEqual(cortou, tocou);
   await espera(a * 1000 + 50);

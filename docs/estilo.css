@@ -144,6 +144,12 @@ dialog[open] { animation: subir .22s ease-out; }
 .folha h3 { font-size: 24px; margin-top: 4px; }
 .folha ol, .folha ul { padding-left: 20px; display: grid; gap: 8px; font-weight: 500; }
 .preso { position: sticky; bottom: 0; background: var(--creme); padding: 8px 14px max(14px, env(safe-area-inset-bottom)); margin: 0 -14px calc(-1 * max(16px, env(safe-area-inset-bottom))); }
+/* Guias: quem está escolhendo vai ao caderno e volta. */
+.guias { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 1.25fr 1fr .85fr 1fr; gap: 4px; margin: -18px -14px 0; padding: 8px 10px; background: var(--creme); border-bottom: 2px solid rgba(27, 18, 48, .25); }
+.guias button { border: 0; border-radius: 9px; background: none; min-height: 42px; padding: 0 2px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.guias [aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
+.guias .resta { font-style: normal; font-size: 13px; opacity: .8; font-variant-numeric: tabular-nums; } .guias .resta.pouco { opacity: 1; color: var(--coral); }
+.comguias .caderno thead th { top: 60px; }
 .cartas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .cartas.quatro { grid-template-columns: repeat(4, 1fr); }
 .carta { position: relative; border: 2.5px solid var(--tinta); border-radius: 10px; background: var(--papel); overflow: hidden; padding: 0; text-align: center; font-size: 14px; font-weight: 700; color: var(--tinta); }

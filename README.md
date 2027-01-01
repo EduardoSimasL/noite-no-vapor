@@ -21,7 +21,7 @@ As regras, os caminhos e as distâncias são os mesmos. Mudam o desenho, os oito
 
 - **Sem banco de dados e sem login.** Os aparelhos conversam pelo Realtime do Supabase (só Broadcast), no mesmo projeto do Figurinha Secreta. Nada é gravado no servidor; a partida fica guardada no próprio aparelho, para voltar se a página recarregar.
 - **A TV comanda a partida.** Ela abre a sala, sorteia as cartas e aplica as regras; e só ela tem os botões de pôr robô, começar, pular uma cena e jogar de novo. Quem sair não derruba a sala. Sem TV, comanda (e tem os botões) o celular que criou a sala. Se quem comanda sumir, um celular assume com uma cópia cifrada, e devolve o comando quando a TV volta.
-- **A TV conta a partida.** Cada palpite, resposta e acusação vira uma cena com voz, de um narrador só: "O Tico acha: Quitéria, com a corda, nos Camarotes." Enquanto ela conta, os celulares mostram "Olhe para a TV" e o relógio não corre. As falas são gravadas antes (Google Cloud, voz Charon, Chirp 3 HD) e vão prontas no site; `testes/vozes.html` toca uma por uma.
+- **A TV conta a partida.** Cada palpite, resposta e acusação vira uma cena com voz, de um narrador só, que chama cada pessoa pelo nome que ela digitou: "Edu acha: Quitéria, com a corda, nos Camarotes." Enquanto ela conta, os celulares mostram "Olhe para a TV" e o relógio não corre. As falas são gravadas antes, com a voz Charon (a história e as cartas no Gemini; os nomes no Google Cloud, Chirp 3 HD), e vão prontas no site; `testes/vozes.html` toca uma por uma.
 - **Caras.** Cada celular pode mandar uma cara para a mesa: ela sobe na TV, em cima da peça da pessoa, e em todos os celulares.
 - **Som em cada aparelho.** Os efeitos são gerados na hora pelo navegador, e cada tela tem o seu botão de mudo. Na TV é preciso um clique para o navegador liberar o áudio. `testes/sons.html` toca um por um.
 - **Segredos cifrados.** Mãos e cartas mostradas só abrem no celular de destino. A TV mostra apenas o que todos podem ver. Quem comanda (a TV ou um celular) e o celular de reserva guardam a partida inteira na memória: a proteção é para uma mesa de amigos, não para campeonato.
@@ -54,7 +54,9 @@ As regras, os caminhos e as distâncias são os mesmos. Mudam o desenho, os oito
 | `docs/dado.js` | O dado 3D e a rolagem |
 | `docs/som.js` | Os efeitos sonoros |
 | `docs/narrador.js` | O que a TV conta, e em que ordem: uma cena por vez |
-| `docs/voz.js`, `docs/vozes/` | A voz da TV. Gerada, não editar à mão |
+| `docs/voz.js`, `docs/vozes/` | A voz da TV. Os áudios são gerados, não editar à mão |
+| `docs/nomes.js` | Acha a gravação do nome digitado, pelo som: Thiago e Tiago são o mesmo áudio. Nome que não está gravado é dito pela voz do próprio aparelho |
+| `arte/nomes.mjs` | Os nomes que o narrador sabe dizer. Para gravar mais, acrescente aqui e rode o comando da linha de baixo |
 | `arte/falas.mjs` | O texto do narrador. Depois de mudar: `GERADOR=/caminho/google-tts.js node arte/vozes.mjs` |
 | `docs/casos.js` | Quem morreu em cada cenário e os motivos de cada personagem. Só história, não muda as regras |
 | `docs/aula.js` | O vídeo de como se joga, animado com os desenhos do jogo. `node arte/video.mjs saida.mp4` grava em arquivo (precisa do Google Chrome e do ffmpeg) |

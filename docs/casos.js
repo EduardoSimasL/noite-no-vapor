@@ -46,11 +46,11 @@ export const caso = () => ({ ...HISTORIAS[cenario()], titulo: CENARIOS.find((c) 
 /** Cada partida usa o motivo seguinte, para a mesma pessoa não repetir logo. */
 export const VERSOES = 3;
 
-const FEZ = {
-  serrote: (v) => `atacou o ${v}`, rede: (v) => `pegou o ${v} de surpresa`, carrinho: (v) => `acertou o ${v}`,
-  farinha: (v) => `pôs veneno no café do ${v}`, guardachuva: (v) => `acertou o ${v}`, cobertor: (v) => `atacou o ${v}`,
-};
-export const fez = (objeto) => `${FEZ[objeto](caso().vitima)}${objeto === 'farinha' ? '' : ` com ${carta(objeto).com}`}`;
+/** O que aconteceu com a vítima, sem dizer quem foi: o narrador deixa isso para o fim. */
+const FEZ = { serrote: 'foi atacado', rede: 'foi pego de surpresa', carrinho: 'foi derrubado', farinha: 'tomou café', guardachuva: 'foi derrubado', cobertor: 'foi atacado' };
+export const fez = (objeto) => `O ${caso().vitima} ${FEZ[objeto]} com ${objeto === 'farinha' ? 'veneno' : carta(objeto).com}`;
+/** "o Tico", "a Nina". */
+export const oNome = (id) => `${['zuleica', 'jandira', 'quiteria', 'nina'].includes(id) ? 'a' : 'o'} ${carta(id).nome}`;
 /** Como foi, com as três cartas do envelope. */
-export const comoFoi = (s) => `${carta(s.quem).nome} ${fez(s.objeto)}, ${carta(s.lugar).em}.`;
+export const comoFoi = (s) => `${fez(s.objeto)}, ${carta(s.lugar).em}. Foi ${oNome(s.quem)}.`;
 export const porque = (s, versao) => caso().motivos[s.quem][(versao ?? 0) % VERSOES];
